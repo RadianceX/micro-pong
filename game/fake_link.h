@@ -51,7 +51,7 @@ typedef struct air
     uint16_t latency_ms;
     uint16_t jitter_ms;
     uint8_t loss_percent;
-    bool blackout; /**< Test hook: nothing gets through, nobody is told. */
+    bool blackout; /**< Nothing gets through, nobody is told. */
     uint8_t node_count;
     air_node_t nodes[AIR_MAX_NODES];
     air_packet_t packets[AIR_PACKETS];

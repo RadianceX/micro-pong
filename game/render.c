@@ -278,6 +278,17 @@ static void draw_match(const app_t *a, uint8_t *f)
         draw_pause(a, f);
         return;
     }
+    if (app_reconnecting(a))
+    {
+        const int32_t left = (int32_t)(a->rejoin_deadline - a->now);
+        fill(f, 50, 66, 220, 108, COL_BG);
+        frame_box(f, 50, 66, 220, 108, COL_WARN);
+        centered(f, 80, "RECONNECTING", 2, COL_WARN);
+        (void)snprintf(line, sizeof(line), "%d", (int)((left > 0) ? ((left + 999) / 1000) : 0));
+        centered(f, 110, line, 3, COL_WHITE);
+        centered(f, 156, "BTN1: EXIT", 1, COL_GRAY);
+        return;
+    }
     if ((int32_t)(a->resume_at - a->now) > 0)
     {
         centered(f, 90, "GET READY", 2, COL_WHITE);

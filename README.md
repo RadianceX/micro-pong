@@ -14,12 +14,22 @@ the computer, or two boards over Bluetooth LE.
 
 **Co-op:** open CO-OP on both boards. The list shows the other boards, strongest signal first. Pick one;
 both players get a YES/NO question and the match starts when both said yes. Either player can pause or
-resume, and it applies to both boards. If one leaves or its connection is lost, also during a pause, the
-match ends and the other returns to the list. An interrupted match is not reconnected.
+resume, and it applies to both boards. If one leaves, the match ends and the
+other returns to the list.
+
+If the connection drops during play, both boards freeze the match, reconnect by themselves and continue with
+the same score. After 10 seconds without success the match ends (BTN1 ends it sooner). A connection lost
+during a pause ends the match.
 
 **Co-op with one board:** press SW2 in the main menu so that it shows `RADIO: SIMULATED`. Four simulated
-players appear: ALICE accepts, BOB accepts and also invites you after a while and pauses each match once, CAROL refuses, DAVE is
-out of reach. They run the same game code as the board, over a simulated link with delay and 5% loss.
+players appear. They run the same game code as the board, over a simulated link with delay and 5% loss.
+
+| Player | Behavior |
+|---|---|
+| ALICE | Accepts. Her radio drops out for 4 seconds once per match |
+| BOB | Accepts, invites you after a while, and pauses each match once |
+| CAROL | Refuses |
+| DAVE | Is out of reach |
 
 ## Building
 

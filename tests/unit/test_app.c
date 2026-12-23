@@ -486,11 +486,168 @@ static void test_match_ends_when_the_peer_vanishes_during_pause(void)
 static void test_silent_radio_times_out_on_both_sides(void)
 {
     start_coop();
+    ms(3000);
     air.blackout = true;
-    ms(PLAY_TIMEOUT_MS + 300u);
-    TEST_ASSERT_EQUAL(SCR_PAIRING, app[0].screen);
-    TEST_ASSERT_EQUAL(SCR_PAIRING, app[1].screen);
-    TEST_ASSERT_EQUAL_STRING("CONNECTION LOST", app[0].notice);
+    ms(STALL_MS + REJOIN_MS - 500u);
+    for (int i = 0; i < 2; i++) { TEST_ASSERT_TRUE(app_reconnecting(&app[i])); }
+    ms(1000);
+    for (int i = 0; i < 2; i++)
+    {
+        TEST_ASSERT_EQUAL(SCR_PAIRING, app[i].screen);
+        TEST_ASSERT_EQUAL_STRING("CONNECTION LOST", app[i].notice);
+    }
+    /* Nothing is left behind: the same two can start again. */
+    air.blackout = false;
+    ms(2000);
+    select_peer(0, "BEN");
+    press0(0);
+    ms(1000);
+    TEST_ASSERT_EQUAL(SCR_CONFIRM, app[1].screen);
+}
+
+static void both_reconnecting(bool expected)
+{
+    TEST_ASSERT_EQUAL(expected, app_reconnecting(&app[0]));
+    TEST_ASSERT_EQUAL(expected, app_reconnecting(&app[1]));
+}
+
+static void test_match_continues_after_a_dropout(void)
+{
+    /* 1 s: the link survives. Longer: it is replaced. */
+    static const uint32_t lengths[] = {1000u, 2900u, 3100u, 5000u, 8000u, 9500u};
+    for (size_t n = 0; n < (sizeof(lengths) / sizeof(lengths[0])); n++)
+    {
+        setUp();
+        start_coop();
+        ms(3000);
+        app[0].pong.score[0] = 3u;
+        ms(100);
+        air.blackout = true;
+        ms(STALL_MS + 100u);
+        both_reconnecting(true);
+        const pong_t frozen = app[0].pong;
+        ms(lengths[n] - STALL_MS - 100u);
+        TEST_ASSERT_EQUAL(frozen.ball_y, app[0].pong.ball_y);
+        air.blackout = false;
+        ms(900);
+        both_reconnecting(false);
+        TEST_ASSERT_EQUAL(frozen.ball_y, app[0].pong.ball_y); /* GET READY */
+        for (int i = 0; i < 2; i++)
+        {
+            TEST_ASSERT_EQUAL(SCR_GAME, app[i].screen);
+            TEST_ASSERT_EQUAL(i, app[i].side);
+            TEST_ASSERT_EQUAL(CONN_OPEN, app[i].conn);
+            TEST_ASSERT_GREATER_OR_EQUAL(3, app[i].pong.score[0]);
+        }
+        autopilot = true;
+        ms(5000);
+        check_in_sync();
+        TEST_ASSERT_TRUE(frozen.ball_y != app[0].pong.ball_y);
+        both_reconnecting(false);
+    }
+}
+
+static void test_reported_link_loss_is_redialed_at_once(void)
+{
+    for (int who = 0; who < 2; who++)
+    {
+        setUp();
+        start_coop();
+        ms(3000);
+        air.nodes[0].peer = -1; /* cut, both radios report it */
+        air.nodes[1].peer = -1;
+        for (int i = 0; i < 2; i++)
+        {
+            air.nodes[i].events[(air.nodes[i].head + air.nodes[i].count++) % AIR_EVENTS] =
+                (link_event_t){.type = LINK_EV_DISCONNECTED};
+        }
+        frames(1);
+        both_reconnecting(true);
+        if (who == 1) { air.nodes[1].unreachable = true; ms(5000); both_reconnecting(true); }
+        air.nodes[1].unreachable = false;
+        ms(1000);
+        both_reconnecting(false);
+        TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
+        TEST_ASSERT_EQUAL(SCR_GAME, app[1].screen);
+    }
+}
+
+static void test_exit_while_reconnecting(void)
+{
+    for (int leaver = 0; leaver < 2; leaver++)
+    {
+        setUp();
+        start_coop();
+        ms(3000);
+        air.blackout = true;
+        ms(4000);
+        press1(leaver);
+        TEST_ASSERT_EQUAL(SCR_MENU, app[leaver].screen);
+        TEST_ASSERT_EQUAL(CONN_NONE, app[leaver].conn);
+        air.blackout = false;
+        ms(REJOIN_MS);
+        TEST_ASSERT_EQUAL(SCR_PAIRING, app[1 - leaver].screen);
+        TEST_ASSERT_EQUAL(SCR_MENU, app[leaver].screen);
+        TEST_ASSERT_EQUAL(CONN_NONE, app[leaver].conn);
+    }
+}
+
+static void test_pause_that_the_peer_never_heard_of(void)
+{
+    /* The pause ends the match on one side while the other one tries to reconnect. */
+    for (int pauser = 0; pauser < 2; pauser++)
+    {
+        setUp();
+        start_coop();
+        ms(3000);
+        air.blackout = true;
+        press1(pauser);
+        TEST_ASSERT_TRUE(app_paused(&app[pauser]));
+        ms(PLAY_TIMEOUT_MS + 300u);
+        TEST_ASSERT_EQUAL(SCR_PAIRING, app[pauser].screen);
+        TEST_ASSERT_TRUE(app_reconnecting(&app[1 - pauser]));
+        air.blackout = false;
+        ms(1500);
+        if (pauser == 1)
+        {
+            /* The host dials and is told that it is over. */
+            TEST_ASSERT_EQUAL(SCR_PAIRING, app[0].screen);
+            TEST_ASSERT_EQUAL_STRING("BEN LEFT", app[0].notice);
+        }
+        else
+        {
+            /* The host may pick the waiting guest again: a new invitation. */
+            select_peer(0, "BEN");
+            press0(0);
+            ms(800);
+            TEST_ASSERT_EQUAL(SCR_CONFIRM, app[1].screen);
+            press0(0);
+            press0(1);
+            ms(500);
+            TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
+            TEST_ASSERT_EQUAL(SCR_GAME, app[1].screen);
+        }
+    }
+}
+
+static void test_stranger_cannot_take_over_a_waiting_guest(void)
+{
+    to_pairing(2);
+    start_coop();
+    ms(3000);
+    air.blackout = true;
+    ms(4000);
+    air.nodes[1].unreachable = true; /* for ANN's dialing; CAT gets in first */
+    air.blackout = false;
+    ms(700);
+    air.nodes[1].unreachable = false;
+    select_peer(2, "BEN");
+    press0(2);
+    ms(4000);
+    TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
+    TEST_ASSERT_EQUAL(SCR_GAME, app[1].screen);
+    both_reconnecting(false);
+    TEST_ASSERT_EQUAL_STRING("ANN", app[1].opponent.name);
 }
 
 static void test_start_survives_loss_of_any_packets_around_yes(void)
@@ -565,6 +722,11 @@ static void test_simulated_players_accept_decline_and_ignore(void)
     world_press0();
     world_ms(3000);
     TEST_ASSERT_EQUAL(SCR_GAME, me.screen);
+    world_ms(9500);
+    TEST_ASSERT_TRUE(app_reconnecting(&me)); /* ALICE's radio drops out once... */
+    world_ms(5000);
+    TEST_ASSERT_FALSE(app_reconnecting(&me)); /* ...and comes back */
+    TEST_ASSERT_EQUAL(SCR_GAME, me.screen);
     ai_t ai;
     ai_init(&ai, 3u, Q8(4), Q8(36));
     for (int i = 0; (i < 60 * 60 * 20) && (me.pong.phase != PHASE_OVER); i++)
@@ -620,6 +782,11 @@ int main(void)
     RUN_TEST(test_pause_agrees_despite_loss_and_simultaneous_presses);
     RUN_TEST(test_match_ends_when_the_peer_vanishes_during_pause);
     RUN_TEST(test_silent_radio_times_out_on_both_sides);
+    RUN_TEST(test_match_continues_after_a_dropout);
+    RUN_TEST(test_reported_link_loss_is_redialed_at_once);
+    RUN_TEST(test_exit_while_reconnecting);
+    RUN_TEST(test_pause_that_the_peer_never_heard_of);
+    RUN_TEST(test_stranger_cannot_take_over_a_waiting_guest);
     RUN_TEST(test_start_survives_loss_of_any_packets_around_yes);
     RUN_TEST(test_simulated_players_accept_decline_and_ignore);
     RUN_TEST(test_simulated_player_invites_us);

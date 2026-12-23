@@ -203,6 +203,10 @@ int peer_screen(void)
 {
     return (int)app.screen;
 }
+int peer_reconnecting(void)
+{
+    return app_reconnecting(&app);
+}
 int peer_paused(void)
 {
     return app_paused(&app);

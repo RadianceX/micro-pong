@@ -172,6 +172,13 @@ def coop():
     board.send("AUTO 1")
     time.sleep(6)
     shot("coop_host")
+    status = board.wait(lambda s: s["reconnecting"] == "1", 15, "Alice's radio dropout")
+    time.sleep(1)
+    shot("reconnecting")
+    check(board.status()["ball"] == status["ball"], "a radio dropout freezes the match")
+    after = board.wait(lambda s: s["reconnecting"] == "0", 10, "reconnecting")
+    check(after["screen"] == "GAME" and after["score"] == status["score"],
+          f"it continues at {after['score']}")
     status = board.wait(lambda s: s["score"] != "0:0", 180, "a point")
     check(status["screen"] == "GAME", f"co-op match runs: {status['score']}")
     board.send("AUTO 0")

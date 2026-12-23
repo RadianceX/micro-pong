@@ -3,6 +3,7 @@
 and link loss. Needs a flashed board on the UART, a BlueZ adapter and no other board nearby.
 Arguments: names of the scenarios to run (default: all)."""
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -141,6 +142,48 @@ def pc_picks_board():
         pc.wait()
 
 
+def reconnect(pc_mode):
+    """The PC cuts the link in a running match. The host dials again."""
+    to_pairing()
+    pc = peer(pc_mode, "--drop", "6")
+    try:
+        if pc_mode == "wait":
+            pc_listed()
+            board.send("BTN0")
+        on("CONFIRM", 30)
+        time.sleep(0.6)
+        board.send("BTN0")
+        on("GAME", 15)
+        status = board.wait(lambda s: s["reconnecting"] == "1", 15, "loss of the link")
+        # HCI reasons: 8 timeout, 19 closed by the PC, 22 closed by the board
+        print("link lost:", [w for w in status["ble"].split() if w.startswith(("conn", "reason"))])
+        start = time.monotonic()
+        board.wait(lambda s: s["reconnecting"] == "0", 12, "the link")
+        after = board.status()
+        check(after["screen"] == "GAME" and after["score"] == status["score"],
+              f"match continues at {after['score']} after {time.monotonic() - start:.1f} s")
+        board.wait(lambda s: s["ball"] != status["ball"], 6, "moving ball")
+        time.sleep(4)
+        status = board.status()
+        reason = re.search(r"reason=(\d+)", status["ble"]).group(1)
+        check(status["reconnecting"] == "0", f"and keeps running (last disconnect reason {reason})")
+        pc.kill()
+        board.wait(lambda s: s["reconnecting"] == "1", 5, "silence")
+        status = on("PAIRING", 14)
+        check(status["notice"] == "CONNECTION LOST", "a peer that stays away ends the match")
+    finally:
+        pc.kill()
+        pc.wait()
+
+
+def reconnect_board_hosts():
+    reconnect("wait")
+
+
+def reconnect_pc_hosts():
+    reconnect("invite")
+
+
 def pc_refuses():
     to_pairing()
     pc = peer("wait", "--no")
@@ -155,7 +198,8 @@ def pc_refuses():
         stop(pc)
 
 
-scenarios = {f.__name__: f for f in (board_picks_pc, pc_picks_board, pc_refuses)}
+scenarios = {f.__name__: f for f in (board_picks_pc, pc_picks_board, pc_refuses,
+                                      reconnect_board_hosts, reconnect_pc_hosts)}
 for scenario in [scenarios[name] for name in sys.argv[1:]] or scenarios.values():
     print("==", scenario.__name__, flush=True)
     try:

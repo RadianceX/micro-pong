@@ -5,8 +5,9 @@
 
 #define PRESS_PERIOD_MS (250u)
 #define THINK_MS        (1500u)
-#define PAUSE_AFTER_MS  (10000u)
+#define EVENT_AFTER_MS  (10000u)
 #define PAUSE_FOR_MS    (4000u)
+#define DROPOUT_MS      (4000u)
 #define INVITE_AFTER_MS (15000u)
 #define INVITE_AGAIN_MS (60000u)
 
@@ -73,24 +74,46 @@ static int player_row(const bot_t *bot, const uint8_t player[6])
 /** @brief Pause once per match and resume, unless the player resumed first. */
 static void operate_pause(bot_t *bot, uint32_t now)
 {
-    if (!reached(now, bot->pause_at))
+    if (!reached(now, bot->event_at))
     {
         return;
     }
-    if (bot->pause_step == 0u)
+    if (bot->event_step == 0u)
     {
         bot->input.btn1 = true;
-        bot->pause_step = 1u;
-        bot->pause_at = now + PAUSE_FOR_MS;
+        bot->event_step = 1u;
+        bot->event_at = now + PAUSE_FOR_MS;
     }
-    else if (bot->pause_step == 1u)
+    else if (bot->event_step == 1u)
     {
         bot->input.btn0 = app_paused(&bot->app);
-        bot->pause_step = 2u;
+        bot->event_step = 2u;
     }
     else
     {
         /* Once is enough. */
+    }
+}
+
+/** @brief Interrupt the radio once per match with the friendly player, to show reconnecting. */
+static void operate_dropout(sim_world_t *w, uint32_t now)
+{
+    bot_t *bot = &w->bots[0];
+    if (bot->app.screen != SCR_GAME)
+    {
+        bot->event_step = 0u;
+        bot->event_at = now + EVENT_AFTER_MS;
+        w->air.blackout = false;
+    }
+    else if (reached(now, bot->event_at) && (bot->event_step < 2u))
+    {
+        w->air.blackout = (bot->event_step == 0u);
+        bot->event_step++;
+        bot->event_at = now + DROPOUT_MS;
+    }
+    else
+    {
+        /* Nothing to do now. */
     }
 }
 
@@ -102,14 +125,17 @@ static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
     if ((app->screen == SCR_GAME) && (app->pong.phase != PHASE_OVER))
     {
         bot_play(app, &bot->ai, &bot->input);
-        if (bot->kind == BOT_INVITING)
+        if ((bot->kind == BOT_INVITING) && !app_reconnecting(app))
         {
             operate_pause(bot, now);
         }
         return;
     }
-    bot->pause_step = 0u;
-    bot->pause_at = now + PAUSE_AFTER_MS;
+    if (bot->kind == BOT_INVITING)
+    {
+        bot->event_step = 0u;
+        bot->event_at = now + EVENT_AFTER_MS;
+    }
     /* Everything else is short button presses; releasing in between makes them edges. */
     if (!reached(now, bot->next_press))
     {
@@ -168,6 +194,7 @@ static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
 void sim_tick(sim_world_t *w, uint32_t now)
 {
     air_tick(&w->air, now);
+    operate_dropout(w, now);
     for (int i = 0; i < SIM_BOTS; i++)
     {
         operate(&w->bots[i], w->air.nodes[0].self.addr, now);

@@ -17,8 +17,10 @@
 #define APP_NOTICE_LEN   (32)
 #define MENU_ITEMS       (2)
 #define PEER_EXPIRE_MS   (5000u)
-#define LOBBY_TIMEOUT_MS (5000u) /**< Connected but silent. */
-#define PLAY_TIMEOUT_MS  (3000u)
+#define LOBBY_TIMEOUT_MS (5000u)  /**< Connected but silent. */
+#define STALL_MS         (700u)   /**< Silence that freezes a match and shows "reconnecting". */
+#define PLAY_TIMEOUT_MS  (3000u)  /**< Silence after which the link is given up and dialed again. */
+#define REJOIN_MS        (10000u) /**< An interrupted match ends this long after it froze. */
 #define PICK_TIMEOUT_MS  (10000u) /**< Give up connecting to a picked opponent. */
 #define RESUME_HOLD_MS   (1000u)  /**< After a pause the ball waits this long. */
 
@@ -43,7 +45,9 @@ typedef enum
     CONN_NONE,
     CONN_PICKING, /**< Connecting to the opponent we picked, with retries. */
     CONN_OPEN,
-    CONN_CLOSING /**< Repeating the final packet before disconnecting. */
+    CONN_REJOINING, /**< The link of a running match is lost; the host dials, the guest is visible.
+                     */
+    CONN_CLOSING    /**< Repeating the final packet before disconnecting. */
 } conn_t;
 
 typedef struct
@@ -109,6 +113,8 @@ typedef struct
     bool pause_mine;   /**< We pressed pause, not the opponent. */
     uint8_t pause_sel; /**< 0 resume, 1 exit. */
     uint32_t pause_since;
+    bool stalled; /**< Nothing heard for a while: frozen until a match packet arrives. */
+    uint32_t rejoin_deadline;
     uint32_t resume_at;
 } app_t;
 
@@ -116,6 +122,8 @@ void app_init(app_t *a, link_t link, uint32_t seed, uint32_t now);
 /** @brief Swap the radio. Only allowed in the main menu with no session. */
 bool app_set_link(app_t *a, link_t link);
 void app_tick(app_t *a, const input_t *in, uint32_t now);
+/** @brief The match is frozen because the opponent cannot be heard. */
+bool app_reconnecting(const app_t *a);
 /** @brief The pause menu is open. */
 bool app_paused(const app_t *a);
 /** @brief Slider position that sends our paddle to world x (Q8). Used by simulated players. */

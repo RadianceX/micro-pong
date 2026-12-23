@@ -31,6 +31,9 @@ class Board:
         attr[2] |= termios.CLOCAL | termios.CREAD
         termios.tcsetattr(self.uart, termios.TCSANOW, attr)
         termios.tcflush(self.uart, termios.TCIOFLUSH)
+        # The probe may still deliver the end of an answer that an earlier program did not read.
+        while select.select([self.uart], [], [], 0.1)[0]:
+            os.read(self.uart, 65536)
         self.echo = echo
         self.buffer = b""
         self.log = []

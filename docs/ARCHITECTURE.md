@@ -47,12 +47,15 @@ Two implementations exist and the app cannot tell them apart:
 3. **Game**: the player who connected is the host and runs the physics. The host sends `STATE`,
    the guest sends `INPUT` (its paddle position). The guest predicts between states by running
    the same physics and shows its own paddle without delay.
-4. Packets carry a sequence number; stale ones are dropped. No packet for 3 s ends the game,
-   also while it is paused. There is no automatic reconnect: both players return to the pairing
-   screen.
+4. Packets carry a sequence number; stale ones are dropped. A side that hears nothing for
+   0.7 s freezes the match.
 5. **Pause**: either player can pause and resume. `STATE` and `INPUT` carry a counter of pause
    changes (odd: paused), and each side adopts the higher one. Repeating it in every packet makes it
    immune to loss, and simultaneous presses end up as one change. After resuming the ball waits 1 s.
+6. **Reconnect**: when the radio reports a lost link, or after 3 s of silence, the host dials the guest
+   again and the guest makes itself visible. The first match packet that arrives ends the freeze; the
+   host's state is what counts, and the ball waits 1 s. The match ends 10 s after it froze, or when the
+   other side answers that its match is over. A paused match is not reconnected but ends.
 
 ### Who picks whom at the same moment
 

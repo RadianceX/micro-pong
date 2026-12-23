@@ -68,7 +68,7 @@ static void close_session(app_t *a, uint8_t last_packet)
         a->closing_sends = CLOSING_REPEATS;
         a->next_tx = a->now;
     }
-    else if (a->conn == CONN_PICKING)
+    else if ((a->conn == CONN_PICKING) || (a->conn == CONN_REJOINING))
     {
         a->link.ops->disconnect(a->link.ctx);
         a->conn = CONN_NONE;
@@ -103,6 +103,7 @@ static void start_match(app_t *a, bool coop)
     a->side = (coop && !a->initiator) ? 1u : 0u;
     a->tick_acc = 0u;
     a->pause_count = 0u;
+    a->stalled = false;
     a->resume_at = a->now;
     a->next_tx = a->now;
     pong_init(&a->pong, a->seed);
@@ -141,6 +142,49 @@ bool app_paused(const app_t *a)
 {
     return (a->screen == SCR_GAME) && (a->pong.phase != PHASE_OVER) &&
            ((a->pause_count & 1u) != 0u);
+}
+
+bool app_reconnecting(const app_t *a)
+{
+    return (a->screen == SCR_GAME) && a->coop && (a->pong.phase != PHASE_OVER) && a->stalled;
+}
+
+static void stall(app_t *a)
+{
+    if (!a->stalled)
+    {
+        a->stalled = true;
+        a->rejoin_deadline = a->now + REJOIN_MS;
+    }
+}
+
+static void lose_match(app_t *a)
+{
+    drop_session(a);
+    notice(a, "CONNECTION LOST", "");
+    go(a, SCR_PAIRING);
+}
+
+/** @brief The link is gone. A running match waits for it; a paused one ends. */
+static void on_link_lost(app_t *a)
+{
+    if (a->pong.phase == PHASE_OVER)
+    {
+        drop_session(a); /* the final score stays on screen */
+    }
+    else if (app_paused(a))
+    {
+        lose_match(a);
+    }
+    else
+    {
+        stall(a);
+        drop_session(a);
+        a->conn = CONN_REJOINING;
+        a->attempting = false;
+        a->discovering = false;
+        a->next_attempt = a->now;
+    }
 }
 
 /** @brief Take over a new pause count, from our buttons or from the opponent. */
@@ -216,6 +260,14 @@ static void tick_match(app_t *a, const input_t *in, uint32_t dt, int nav, bool p
             }
         }
     }
+    else if (app_reconnecting(a))
+    {
+        if (press1)
+        {
+            leave_match(a, SCR_MENU);
+            return;
+        }
+    }
     else if (!tick_pause(a, nav, press0, press1))
     {
         return;
@@ -232,7 +284,7 @@ static void tick_match(app_t *a, const input_t *in, uint32_t dt, int nav, bool p
     }
 
     /* One tick is 50/3 ms. */
-    const bool frozen = app_paused(a) || !reached(a->now, a->resume_at);
+    const bool frozen = app_paused(a) || app_reconnecting(a) || !reached(a->now, a->resume_at);
     a->tick_acc = frozen ? 0u : (a->tick_acc + (dt * 3u));
     uint32_t steps = a->tick_acc / 50u;
     a->tick_acc %= 50u;
@@ -251,26 +303,30 @@ static void tick_match(app_t *a, const input_t *in, uint32_t dt, int nav, bool p
         }
     }
 
-    if (a->coop && (a->conn == CONN_OPEN))
+    if (app_reconnecting(a) && reached(a->now, a->rejoin_deadline))
+    {
+        lose_match(a);
+    }
+    else if (a->coop && (a->conn == CONN_OPEN))
     {
         if (reached(a->now, a->last_rx + PLAY_TIMEOUT_MS))
         {
-            drop_session(a);
-            if (a->pong.phase != PHASE_OVER)
-            {
-                notice(a, "CONNECTION LOST", "");
-                go(a, SCR_PAIRING);
-            }
+            on_link_lost(a);
+            return;
         }
-        else if (reached(a->now, a->next_tx))
+        if (reached(a->now, a->last_rx + STALL_MS) && !app_paused(a))
+        {
+            stall(a);
+        }
+        if (reached(a->now, a->next_tx))
         {
             a->next_tx = a->now + TX_PERIOD_PLAY;
             send_packet(a, (a->side == 0u) ? PKT_STATE : PKT_INPUT);
         }
-        else
-        {
-            /* Not due yet. */
-        }
+    }
+    else
+    {
+        /* Single player, or no link at the moment. */
     }
 }
 
@@ -409,14 +465,14 @@ static void tick_picking(app_t *a)
 
 static void on_connected(app_t *a, const link_event_t *ev)
 {
-    const bool picked_them = (a->conn == CONN_PICKING) &&
+    const bool picked_them = ((a->conn == CONN_PICKING) || (a->conn == CONN_REJOINING)) &&
                              (memcmp(ev->peer.addr, a->opponent.addr, sizeof(ev->peer.addr)) == 0);
     if (!picked_them)
     {
         const bool free_to_answer = (a->screen == SCR_PAIRING) && (a->conn == CONN_NONE);
         if (!free_to_answer)
         {
-            /* Not someone we want now. If we were picking, the retry schedule goes on. */
+            /* Not someone we want now. If we were dialing, the retry schedule goes on. */
             a->link.ops->disconnect(a->link.ctx);
             a->discovering = false;
             a->attempting = false;
@@ -440,13 +496,22 @@ static void on_connected(app_t *a, const link_event_t *ev)
 static void on_disconnected(app_t *a)
 {
     const conn_t was = a->conn;
+    if (was == CONN_REJOINING)
+    {
+        return; /* the old link, which we gave up already */
+    }
+    if ((was == CONN_OPEN) && (a->screen == SCR_GAME))
+    {
+        on_link_lost(a);
+        return;
+    }
     a->conn = CONN_NONE;
     a->discovering = false;
     if (was != CONN_OPEN)
     {
         return;
     }
-    if ((a->screen == SCR_CONFIRM) || ((a->screen == SCR_GAME) && (a->pong.phase != PHASE_OVER)))
+    if (a->screen == SCR_CONFIRM)
     {
         notice(a, "CONNECTION LOST", "");
         go(a, SCR_PAIRING);
@@ -456,9 +521,11 @@ static void on_disconnected(app_t *a)
 static void on_lobby(app_t *a, const packet_t *pkt)
 {
     memcpy(a->opponent.name, pkt->name, sizeof(a->opponent.name));
-    if (a->screen == SCR_PAIRING)
+    const bool new_invitation = app_reconnecting(a) && (pkt->answer == ANSWER_NONE);
+    if ((a->screen == SCR_PAIRING) || new_invitation)
     {
-        open_confirm(a); /* Somebody picked us. */
+        /* Somebody picked us. In a stalled match: they gave it up and want to start again. */
+        open_confirm(a);
     }
     if (a->screen != SCR_CONFIRM)
     {
@@ -519,6 +586,17 @@ static void on_packet(app_t *a, const link_event_t *ev)
     {
         /* They already saw both answers; their last LOBBY was lost. */
         start_match(a, true);
+    }
+    if (match_packet && (a->screen == SCR_PAIRING))
+    {
+        /* They try to continue a match that already ended here. */
+        close_session(a, PKT_BYE);
+        return;
+    }
+    if (match_packet && app_reconnecting(a))
+    {
+        a->stalled = false;
+        a->resume_at = a->now + RESUME_HOLD_MS;
     }
 
     if (pkt.type == PKT_LOBBY)
@@ -582,6 +660,15 @@ static void poll_link(app_t *a)
                 a->attempting = false;
                 a->next_attempt = a->now + (high ? PAUSE_HIGH_MS : PAUSE_LOW_MS);
             }
+            else if (a->conn == CONN_REJOINING)
+            {
+                a->attempting = false;
+                a->next_attempt = a->now + PAUSE_HIGH_MS;
+            }
+            else
+            {
+                /* Given up meanwhile. */
+            }
             break;
         case LINK_EV_DISCONNECTED:
             on_disconnected(a);
@@ -601,6 +688,15 @@ static void tick_session(app_t *a)
     if (a->conn == CONN_PICKING)
     {
         tick_picking(a);
+    }
+    else if (a->conn == CONN_REJOINING)
+    {
+        /* Roles are kept: the host dials, the guest waits to be dialed. */
+        if ((a->side == 0u) && !a->attempting && reached(a->now, a->next_attempt))
+        {
+            a->attempting = true;
+            a->link.ops->connect(a->link.ctx, a->opponent.addr, ATTEMPT_HIGH_MS);
+        }
     }
     else if ((a->conn == CONN_CLOSING) && reached(a->now, a->next_tx))
     {
@@ -643,7 +739,8 @@ static void tick_session(app_t *a)
 
     /* Visible while pairing, and between attempts while picking (see ATTEMPT_LOW_MS). */
     const bool want = ((a->screen == SCR_PAIRING) && (a->conn == CONN_NONE)) ||
-                      ((a->conn == CONN_PICKING) && !a->attempting);
+                      ((a->conn == CONN_PICKING) && !a->attempting) ||
+                      ((a->conn == CONN_REJOINING) && (a->side == 1u));
     if ((want != a->discovering) && !a->attempting &&
         (a->link.ops->status(a->link.ctx) == LINK_READY))
     {

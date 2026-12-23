@@ -15,7 +15,7 @@
 
 typedef enum
 {
-    BOT_FRIENDLY,    /**< Says yes and plays. */
+    BOT_FRIENDLY,    /**< Says yes and plays. The radio drops out once per match. */
     BOT_INVITING,    /**< Friendly, picks the player after a while and pauses each match once. */
     BOT_BUSY,        /**< Always says no. */
     BOT_OUT_OF_RANGE /**< Visible, but connections to it fail. */
@@ -29,8 +29,8 @@ typedef struct
     bot_kind_t kind;
     uint32_t next_press;
     uint32_t next_invite;
-    uint8_t pause_step; /**< 0 not paused yet, 1 pausing, 2 done. */
-    uint32_t pause_at;
+    uint8_t event_step; /**< Of the pause or dropout: 0 to come, 1 going on, 2 over. */
+    uint32_t event_at;
 } bot_t;
 
 typedef struct

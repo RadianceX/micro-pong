@@ -50,5 +50,6 @@ int main(int argc, char **argv)
     press(); run(600, false); shot(dir, "7confirm"); press(); run(100, false); shot(dir, "8waiting");
     run(9000, true); shot(dir, "9coop");
     in.slider_active = false; in.btn1 = true; run(40, false); in.btn1 = false; run(40, false); shot(dir, "10paused");
+    run(500, false); press(); run(3500, true); shot(dir, "11reconnecting");
     return 0;
 }

@@ -5,6 +5,7 @@
     pc_peer.py invite   find the board and pick it (PC: GATT client)
 
 Options: --no (answer NO instead of YES), --pause N (pause N seconds into the match),
+--drop N (cut the link N seconds into the match),
 --seconds N (default 120).
 The game logic is the board's own code, compiled for the PC (peer_shim.c). Prints one line per
 change. Needs python3-dbus, python3-gi and a C compiler. It changes no adapter settings and never
@@ -99,20 +100,25 @@ class PacketChar(dbus.service.Object):
 
 
 class Peer:
-    def __init__(self, bus, lib, invite, accept, pause):
+    def __init__(self, bus, lib, invite, accept, pause, drop):
         self.bus, self.lib, self.invite = bus, lib, invite
         self.adapter = bus.get_object("org.bluez", ADAPTER)
         own = str(self.adapter.Get("org.bluez.Adapter1", "Address", dbus_interface=PROPS))
         self.start = time.monotonic()
         self.device = None      # D-Bus path of the board
+        self.present = False    # BlueZ forgets unpaired devices some time after a disconnect
+        self.dial_after = 0.0  # BlueZ mishandles Connect() right after a disconnect
         self.open = False
         self.dialing = False
         self.remote_char = None
         self.scanning = self.advertising = False
         self.sent = self.got = 0
         self.last = None
+        self.drop = drop        # seconds into the match, 0: never
+        self.playing_since = None
         lib.peer_init(address(own), b"PONG-PC", invite, accept, pause * 1000, 0)
         bus.add_signal_receiver(self.added, "InterfacesAdded", OBJECTS)
+        bus.add_signal_receiver(self.removed, "InterfacesRemoved", OBJECTS)
         bus.add_signal_receiver(self.changed, "PropertiesChanged", PROPS, path_keyword="path")
         self.char = PacketChar(bus, "/pong/service/char", self)
         self.app = Application(bus, "/pong")
@@ -134,6 +140,10 @@ class Peer:
         if DEVICE in interfaces:
             self.link_state(path, interfaces[DEVICE])
             self.advert_seen(path, interfaces[DEVICE])
+
+    def removed(self, path, _interfaces):
+        if path == self.device:
+            self.present = False
 
     def changed(self, interface, changed, _invalidated, path=None):
         if interface == DEVICE and str(path).startswith(ADAPTER):
@@ -158,7 +168,7 @@ class Peer:
             return
         if self.device != path:
             say("found", properties["Address"], properties.get("Name"), "rssi", properties["RSSI"])
-        self.device = path
+        self.device, self.present = path, True
         self.event(EV_PEER, address(properties["Address"]), str(properties.get("Name", "?")).encode(),
                    int(properties["RSSI"]))
 
@@ -185,6 +195,8 @@ class Peer:
         if self.open:
             say("disconnected")
             self.open = False
+            self.dial_after = time.monotonic() + 1.5
+            self.remote_char = None
             self.event(EV_DISCONNECTED)
 
     def received(self, data):
@@ -224,8 +236,11 @@ class Peer:
     def tick(self):
         lib = self.lib
         lib.peer_tick(self.now())
-        self.radio(bool(lib.peer_discovering()))
-        if lib.peer_dialing() and not self.dialing and not self.open and self.device:
+        # Dialing a device that BlueZ has forgotten starts with finding it again.
+        search = self.invite and lib.peer_dialing() and not self.present and not self.open
+        self.radio(bool(lib.peer_discovering() or search))
+        if lib.peer_dialing() and not self.dialing and not self.open and self.present and \
+                time.monotonic() > self.dial_after:
             self.dialing = True
             self.bus.get_object("org.bluez", self.device).Connect(
                 dbus_interface=DEVICE, reply_handler=lambda: None, error_handler=self.dial_failed)
@@ -235,11 +250,18 @@ class Peer:
                 self.send(packet.raw[:length])
         if lib.peer_take_hangup():
             self.hang_up()
+        if SCREENS[lib.peer_screen()] == "GAME":
+            self.playing_since = self.playing_since or time.monotonic()
+            if self.drop and self.open and time.monotonic() - self.playing_since > self.drop:
+                self.drop = 0
+                say("cutting the link")
+                self.disconnect()
         state = (SCREENS[lib.peer_screen()], lib.peer_side(), PHASES[lib.peer_phase()],
-                 lib.peer_score(0), lib.peer_score(1), lib.peer_paused())
+                 lib.peer_score(0), lib.peer_score(1), lib.peer_paused(),
+                 lib.peer_reconnecting())
         if state != self.last:
             self.last = state
-            say("screen=%s side=%d phase=%s score=%d:%d paused=%d" % state,
+            say("screen=%s side=%d phase=%s score=%d:%d paused=%d reconnecting=%d" % state,
                 "paddles=%d,%d" % (lib.peer_paddle(0), lib.peer_paddle(1)),
                 "opponent=" + lib.peer_opponent().decode(), "sent=%d got=%d" % (self.sent, self.got),
                 "notice='%s'" % lib.peer_notice().decode())
@@ -248,6 +270,10 @@ class Peer:
     def hang_up(self):
         self.open = self.dialing = False
         self.remote_char = None
+        self.disconnect()
+
+    def disconnect(self):
+        """Close the radio link; the game is told only if it did not ask for it."""
         if self.device:
             self.bus.get_object("org.bluez", self.device).Disconnect(
                 dbus_interface=DEVICE, reply_handler=lambda: None, error_handler=lambda e: None)
@@ -265,11 +291,12 @@ def main():
     parser.add_argument("mode", choices=["wait", "invite"])
     parser.add_argument("--no", action="store_true")
     parser.add_argument("--pause", type=int, default=0)
+    parser.add_argument("--drop", type=int, default=0)
     parser.add_argument("--seconds", type=int, default=120)
     args = parser.parse_args()
 
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
-    peer = Peer(dbus.SystemBus(), build(), args.mode == "invite", not args.no, args.pause)
+    peer = Peer(dbus.SystemBus(), build(), args.mode == "invite", not args.no, args.pause, args.drop)
     loop = GLib.MainLoop()
     GLib.timeout_add(10, peer.tick)
     GLib.timeout_add_seconds(args.seconds, loop.quit)
