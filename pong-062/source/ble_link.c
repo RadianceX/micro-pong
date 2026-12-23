@@ -123,6 +123,7 @@ typedef struct
 
     /* Shared: change only inside a critical section. */
     volatile bool dialing;     /**< From connect() until the link is usable or given up. */
+    volatile bool late_ok;       /**< The attempt timed out; its link may still come up. */
     volatile uint16_t conn_id; /**< NO_CONN when there is no physical link. */
     volatile bool central;     /**< We dialed. */
     volatile bool open;        /**< CONNECTED was reported and disconnect() not yet called. */
@@ -316,12 +317,14 @@ static void on_link_up(const wiced_bt_gatt_connection_status_t *s)
     ble.link_since = now_ms();
     ble.cccd[0] = 0u;
     memcpy(ble.remote, s->bd_addr, sizeof(ble.remote));
-    wanted = !central || ble.dialing;
+    /* A link that comes up just after the timeout is still the one the player asked for. */
+    wanted = !central || ble.dialing || ble.late_ok;
+    ble.late_ok = false;
     taskEXIT_CRITICAL();
 
     if (!wanted)
     {
-        hang_up(); /* connected in the same moment the attempt was cancelled */
+        hang_up(); /* connected in the same moment the player gave up */
     }
     else if (central)
     {
@@ -792,6 +795,7 @@ static void ble_connect(void *ctx, const uint8_t addr[6], uint32_t timeout_ms)
     if (!busy)
     {
         ble.dialing = true;
+        ble.late_ok = false;
         memcpy(ble.remote, target, sizeof(ble.remote));
     }
     taskEXIT_CRITICAL();
@@ -822,6 +826,7 @@ static void cancel_dial(void)
 static void ble_disconnect(void *ctx)
 {
     (void)ctx;
+    ble.late_ok = false;
     cancel_dial();
     taskENTER_CRITICAL();
     ble.open = false; /* silences the coming DISCONNECTED */
@@ -886,6 +891,7 @@ static bool ble_poll(void *ctx, link_event_t *ev)
         if (ble.dialing && (ble.conn_id == NO_CONN) && reached(ble.dial_deadline))
         {
             const link_event_t failed = {.type = LINK_EV_CONNECT_FAILED};
+            ble.late_ok = true;
             cancel_dial();
             queue_event(&failed);
         }
