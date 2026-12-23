@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Real Bluetooth test: the board against this PC (pc_peer.py) in both directions, plus refusal
+and link loss. Needs a flashed board on the UART, a BlueZ adapter and no other board nearby.
+Arguments: names of the scenarios to run (default: all)."""
+import os
+import signal
+import subprocess
+import sys
+import time
+
+from board import Board
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+board = Board()
+failures = 0
+
+
+def check(ok, what):
+    global failures
+    failures += not ok
+    print("PASS" if ok else "FAIL", what, flush=True)
+
+
+def on(screen, timeout=5.0):
+    return board.wait(lambda s: s["screen"] == screen, timeout, f"screen {screen}")
+
+
+def to_pairing():
+    for _ in range(4):
+        screen = board.status()["screen"]
+        if screen == "MENU":
+            break
+        board.send("CHORD" if screen == "GAME" else "BTN1")
+        time.sleep(1.2)
+    board.send("RADIO BT")
+    board.wait(lambda s: "BLE READY" in s["ble"], 25, "Bluetooth ready")
+    board.send("SLIDER 300")
+    time.sleep(0.1)
+    board.send("SLIDER OFF")
+    board.send("BTN0")
+    on("PAIRING")
+
+
+def peer(*args):
+    return subprocess.Popen([sys.executable, os.path.join(HERE, "pc_peer.py"), *args])
+
+
+def stop(process):
+    process.send_signal(signal.SIGINT)
+    process.wait(5)
+
+
+def play(side):
+    """A few seconds of the match, then check that both directions carry data."""
+    status = on("GAME", 15)
+    check(status["side"] == str(side), f"match started, board is {'guest' if side else 'host'}")
+    board.send("AUTO 1")
+    before, start = counters(status), time.monotonic()
+    time.sleep(8)
+    status = board.status()
+    after, span = counters(status), time.monotonic() - start
+    rates = {k: round((after[k] - before[k]) / span, 1) for k in ("rx", "tx", "refused", "lost")}
+    check(status["screen"] == "GAME" and rates["rx"] > 20 and rates["tx"] > 20,
+          f"packets per second: {rates}, score {status['score']}")
+    status = board.wait(lambda s: s["phase"] == "PLAY", 5, "ball in play")
+    xs = set()
+    for _ in range(20):
+        xs.add(board.status()["paddles"].split(",")[1 - side])
+        time.sleep(0.05)
+    check(len(xs) > 2, f"the PC's paddle moves on the board ({len(xs)} positions)")
+    board.send("AUTO 0")
+
+
+def counters(status):
+    words = dict(w.split("=") for w in status["ble"].split() if "=" in w)
+    return {k: int(words[k]) for k in ("rx", "tx", "refused", "lost")}
+
+
+def pc_listed():
+    """BlueZ sends the PC's name only to active scanners, so the board makes one up."""
+    status = board.wait(lambda s: len(s["peer_list"]) == 1, 20, "PC in the list")
+    check(status["peer_list"][0][0].startswith("PONG-"), f"PC is listed: {status['peer_list']}")
+
+
+def board_picks_pc():
+    to_pairing()
+    pc = peer("wait")
+    try:
+        pc_listed()
+        board.send("BTN0")
+        on("CONFIRM")
+        board.wait(lambda s: s["answers"] == "0,1", 15, "the PC's YES")
+        check(True, "the PC's YES arrives")
+        board.send("BTN0")
+        play(0)
+        board.send("CHORD")
+        on("MENU")
+        time.sleep(1)
+    finally:
+        stop(pc)
+
+
+def pc_picks_board():
+    to_pairing()
+    pc = peer("invite")
+    try:
+        status = on("CONFIRM", 30)
+        check(status["opponent"] == "PONG-PC", f"invitation from {status['opponent']} pops up")
+        time.sleep(0.6)
+        board.send("BTN0")
+        play(1)
+        pc.kill()  # BlueZ keeps the radio link up, so only the silence tells the board
+        status = on("PAIRING", 8)
+        check(status["notice"] == "CONNECTION LOST", f"silent peer: {status['notice']}")
+        board.wait(lambda s: "conn=0 " in s["ble"] and "radio=1" in s["ble"], 5, "radio back on")
+        check(True, "board is visible again after the loss")
+    finally:
+        pc.kill()
+        pc.wait()
+
+
+def pc_refuses():
+    to_pairing()
+    pc = peer("wait", "--no")
+    try:
+        pc_listed()
+        board.send("BTN0")
+        on("CONFIRM")
+        board.send("BTN0")
+        status = on("PAIRING", 15)
+        check(status["notice"] == "PONG-PC SAID NO", f"refusal: {status['notice']}")
+    finally:
+        stop(pc)
+
+
+scenarios = {f.__name__: f for f in (board_picks_pc, pc_picks_board, pc_refuses)}
+for scenario in [scenarios[name] for name in sys.argv[1:]] or scenarios.values():
+    print("==", scenario.__name__, flush=True)
+    try:
+        scenario()
+    except (TimeoutError, ValueError) as error:
+        check(False, f"stopped: {error}")
+board.send("AUTO 0")
+if board.status()["screen"] == "PAIRING":
+    board.send("BTN1")
+print("ALL PASSED" if failures == 0 else f"{failures} FAILED")
+sys.exit(failures != 0)

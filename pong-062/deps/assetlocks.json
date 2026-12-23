@@ -1,0 +1,74 @@
+[
+    {
+        "asset-name": "abstraction-rtos",
+        "locked-commit": "release-v1.13.0"
+    },
+    {
+        "asset-name": "bt-fw-mur-cyw4343w",
+        "locked-commit": "release-v1.0.0"
+    },
+    {
+        "asset-name": "btstack",
+        "locked-commit": "release-v5.0.6"
+    },
+    {
+        "asset-name": "btstack-integration",
+        "locked-commit": "release-v7.0.2"
+    },
+    {
+        "asset-name": "capsense",
+        "locked-commit": "release-v4.0.0"
+    },
+    {
+        "asset-name": "cat1cm0p",
+        "locked-commit": "release-v1.11.0"
+    },
+    {
+        "asset-name": "clib-support",
+        "locked-commit": "release-v1.9.0"
+    },
+    {
+        "asset-name": "cmsis",
+        "locked-commit": "release-v6.1.1"
+    },
+    {
+        "asset-name": "core-lib",
+        "locked-commit": "release-v1.8.0"
+    },
+    {
+        "asset-name": "core-make",
+        "locked-commit": "release-v3.10.0"
+    },
+    {
+        "asset-name": "device-db",
+        "locked-commit": "release-v4.41.0"
+    },
+    {
+        "asset-name": "display-tft-st7789v",
+        "locked-commit": "release-v1.0.1"
+    },
+    {
+        "asset-name": "freertos",
+        "locked-commit": "release-v10.6.203"
+    },
+    {
+        "asset-name": "mtb-hal-cat1",
+        "locked-commit": "release-v2.7.4"
+    },
+    {
+        "asset-name": "mtb-pdl-cat1",
+        "locked-commit": "release-v3.25.0"
+    },
+    {
+        "asset-name": "recipe-make-cat1a",
+        "locked-commit": "release-v2.8.0"
+    },
+    {
+        "asset-name": "retarget-io",
+        "locked-commit": "release-v1.11.0"
+    },
+    {
+        "asset-name": "udb-sdio-whd",
+        "locked-commit": "release-v1.2.1"
+    }
+]
