@@ -20,7 +20,7 @@
 #define LOBBY_TIMEOUT_MS (5000u) /**< Connected but silent. */
 #define PLAY_TIMEOUT_MS  (3000u)
 #define PICK_TIMEOUT_MS  (10000u) /**< Give up connecting to a picked opponent. */
-#define QUIT_HOLD_MS     (600u)   /**< Both buttons held this long leave a match. */
+#define RESUME_HOLD_MS   (1000u)  /**< After a pause the ball waits this long. */
 
 typedef struct
 {
@@ -70,7 +70,7 @@ typedef struct
     input_t prev;
     int8_t nav_dir;
     uint32_t nav_next;
-    uint32_t chord_since;
+    bool nav_locked; /**< Ignore the slider until the finger is lifted. */
 
     /* Pairing */
     app_peer_t peers[APP_MAX_PEERS];
@@ -103,12 +103,21 @@ typedef struct
     pong_t pong;
     ai_t ai;
     uint32_t tick_acc;
+    /** Changes of the pause since the match began: odd means paused. Both sides send theirs and the
+     *  higher one wins, so lost packets and simultaneous presses do no harm. */
+    uint8_t pause_count;
+    bool pause_mine;   /**< We pressed pause, not the opponent. */
+    uint8_t pause_sel; /**< 0 resume, 1 exit. */
+    uint32_t pause_since;
+    uint32_t resume_at;
 } app_t;
 
 void app_init(app_t *a, link_t link, uint32_t seed, uint32_t now);
 /** @brief Swap the radio. Only allowed in the main menu with no session. */
 bool app_set_link(app_t *a, link_t link);
 void app_tick(app_t *a, const input_t *in, uint32_t now);
+/** @brief The pause menu is open. */
+bool app_paused(const app_t *a);
 /** @brief Slider position that sends our paddle to world x (Q8). Used by simulated players. */
 uint16_t app_slider_for(const app_t *a, int32_t x);
 

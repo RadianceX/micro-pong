@@ -5,6 +5,8 @@
 
 #define PRESS_PERIOD_MS (250u)
 #define THINK_MS        (1500u)
+#define PAUSE_AFTER_MS  (10000u)
+#define PAUSE_FOR_MS    (4000u)
 #define INVITE_AFTER_MS (15000u)
 #define INVITE_AGAIN_MS (60000u)
 
@@ -46,6 +48,11 @@ void sim_init(sim_world_t *w, uint32_t seed, uint32_t now)
 
 void bot_play(const app_t *app, ai_t *ai, input_t *in)
 {
+    if (app_paused(app))
+    {
+        in->slider_active = false; /* it would move the pause menu's cursor */
+        return;
+    }
     in->slider_active = true;
     in->slider = app_slider_for(app, ai_step(ai, &app->pong, app->side));
 }
@@ -63,6 +70,30 @@ static int player_row(const bot_t *bot, const uint8_t player[6])
     return -1;
 }
 
+/** @brief Pause once per match and resume, unless the player resumed first. */
+static void operate_pause(bot_t *bot, uint32_t now)
+{
+    if (!reached(now, bot->pause_at))
+    {
+        return;
+    }
+    if (bot->pause_step == 0u)
+    {
+        bot->input.btn1 = true;
+        bot->pause_step = 1u;
+        bot->pause_at = now + PAUSE_FOR_MS;
+    }
+    else if (bot->pause_step == 1u)
+    {
+        bot->input.btn0 = app_paused(&bot->app);
+        bot->pause_step = 2u;
+    }
+    else
+    {
+        /* Once is enough. */
+    }
+}
+
 static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
 {
     const app_t *app = &bot->app;
@@ -71,8 +102,14 @@ static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
     if ((app->screen == SCR_GAME) && (app->pong.phase != PHASE_OVER))
     {
         bot_play(app, &bot->ai, &bot->input);
+        if (bot->kind == BOT_INVITING)
+        {
+            operate_pause(bot, now);
+        }
         return;
     }
+    bot->pause_step = 0u;
+    bot->pause_at = now + PAUSE_AFTER_MS;
     /* Everything else is short button presses; releasing in between makes them edges. */
     if (!reached(now, bot->next_press))
     {

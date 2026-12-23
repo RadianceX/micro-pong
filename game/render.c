@@ -212,6 +212,32 @@ static int view(const app_t *a, int32_t q8, int size)
     return (a->side == 0u) ? px : (size - px);
 }
 
+static void draw_pause(const app_t *a, uint8_t *f)
+{
+    static const char *const options[2] = {"RESUME", "EXIT"};
+    char line[40];
+    fill(f, 60, 46, 200, 148, COL_BG);
+    frame_box(f, 60, 46, 200, 148, COL_ACCENT);
+    centered(f, 58, "PAUSED", 3, COL_WHITE);
+    if (a->coop)
+    {
+        (void)snprintf(line, sizeof(line), "BY %s", a->pause_mine ? "YOU" : a->opponent.name);
+        centered(f, 88, line, 1, COL_WARN);
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        const int y = 104 + (i * 32);
+        const bool selected = (i == (int)a->pause_sel);
+        if (selected)
+        {
+            fill(f, 90, y, 140, 28, COL_SELECT);
+            frame_box(f, 90, y, 140, 28, COL_ACCENT);
+        }
+        centered(f, y + 7, options[i], 2, selected ? COL_WHITE : COL_GRAY);
+    }
+    centered(f, 176, "BTN0: SELECT  BTN1: RESUME", 1, COL_GRAY);
+}
+
 static void draw_match(const app_t *a, uint8_t *f)
 {
     const pong_t *p = &a->pong;
@@ -247,11 +273,21 @@ static void draw_match(const app_t *a, uint8_t *f)
         return;
     }
 
+    if (app_paused(a))
+    {
+        draw_pause(a, f);
+        return;
+    }
+    if ((int32_t)(a->resume_at - a->now) > 0)
+    {
+        centered(f, 90, "GET READY", 2, COL_WHITE);
+    }
+
     if ((p->phase == PHASE_SERVE) && ((p->score[0] + p->score[1]) == 0))
     {
         (void)snprintf(line, sizeof(line), "%s", a->coop ? a->opponent.name : "COMPUTER");
         centered(f, 26, line, 2, COL_THEM);
-        centered(f, 196, "HOLD BOTH BUTTONS TO QUIT", 1, COL_GRAY);
+        centered(f, 196, "BTN1: PAUSE", 1, COL_GRAY);
         centered(f, 90, "GET READY", 2, COL_WHITE);
     }
     fill(f, view(a, p->ball_x, SCREEN_W) - (BALL_SIZE / 2),

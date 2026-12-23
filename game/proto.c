@@ -5,8 +5,8 @@
 
 #define LEN_HEADER    (3u)
 #define LEN_LOBBY_MIN (4u)
-#define LEN_STATE     (17u)
-#define LEN_INPUT     (5u)
+#define LEN_STATE     (18u)
+#define LEN_INPUT     (6u)
 
 static void put16(uint8_t *out, int32_t v)
 {
@@ -49,10 +49,12 @@ size_t proto_encode(const packet_t *pkt, uint8_t *out)
         put16(&out[13], POS_TO_WIRE(pkt->state.paddle[0]));
         out[15] = pkt->state.score[0];
         out[16] = pkt->state.score[1];
+        out[17] = pkt->pause;
         len = LEN_STATE;
         break;
     case PKT_INPUT:
         put16(&out[3], POS_TO_WIRE(pkt->paddle));
+        out[5] = pkt->pause;
         len = LEN_INPUT;
         break;
     default:
@@ -109,10 +111,20 @@ bool proto_decode(const uint8_t *data, size_t len, packet_t *pkt)
         }
         return true;
     case PKT_STATE:
-        return (len == LEN_STATE) && decode_state(data, &pkt->state);
+        if (len != LEN_STATE)
+        {
+            return false;
+        }
+        pkt->pause = data[17];
+        return decode_state(data, &pkt->state);
     case PKT_INPUT:
-        pkt->paddle = (len == LEN_INPUT) ? POS_FROM_WIRE(get16(&data[3])) : 0;
-        return (len == LEN_INPUT) && in_range(pkt->paddle, Q8(PADDLE_MIN_X), Q8(PADDLE_MAX_X));
+        if (len != LEN_INPUT)
+        {
+            return false;
+        }
+        pkt->paddle = POS_FROM_WIRE(get16(&data[3]));
+        pkt->pause = data[5];
+        return in_range(pkt->paddle, Q8(PADDLE_MIN_X), Q8(PADDLE_MAX_X));
     case PKT_BYE:
         return len == LEN_HEADER;
     default:

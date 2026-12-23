@@ -21,6 +21,7 @@ static unsigned out_head, out_tail;
 static int discovering, dial, hangup;
 static uint32_t dial_deadline, clock_now, next_press;
 static bool inviting, accepting;
+static uint32_t pause_after; /* ms into the match, 0: never */
 
 static link_status_t op_status(void *c)
 {
@@ -79,7 +80,8 @@ static void push(const link_event_t *ev)
     }
 }
 
-void peer_init(const uint8_t addr[6], const char *name, int invite, int accept, uint32_t now)
+void peer_init(const uint8_t addr[6], const char *name, int invite, int accept, uint32_t pause_ms,
+               uint32_t now)
 {
     static const link_ops_t ops = {"PC",       op_status,     op_self, op_discover,
                                    op_connect, op_disconnect, op_send, op_poll};
@@ -88,6 +90,7 @@ void peer_init(const uint8_t addr[6], const char *name, int invite, int accept, 
     self_info.version = PROTO_VERSION;
     inviting = invite != 0;
     accepting = accept != 0;
+    pause_after = pause_ms;
     clock_now = now;
     ai_init(&ai, now, Q8(4), Q8(30));
     app_init(&app, (link_t){&ops, NULL}, now, now);
@@ -133,6 +136,11 @@ void peer_tick(uint32_t now)
     if ((app.screen == SCR_GAME) && (app.pong.phase != PHASE_OVER))
     {
         bot_play(&app, &ai, &in);
+        if ((pause_after != 0u) && ((now - app.screen_since) > pause_after))
+        {
+            in.btn1 = true;
+            pause_after = 0u;
+        }
     }
     else if ((int32_t)(now - next_press) >= 0)
     {
@@ -194,6 +202,10 @@ int peer_take_hangup(void)
 int peer_screen(void)
 {
     return (int)app.screen;
+}
+int peer_paused(void)
+{
+    return app_paused(&app);
 }
 int peer_side(void)
 {

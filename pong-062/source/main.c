@@ -19,7 +19,6 @@
 #define MAX_FRAME_DT_MS (100u) /* longer stalls (UART dumps) do not advance the game clock */
 #define GAME_TASK_STACK (2048u)
 #define GAME_TASK_PRIO  (1u) /* below the Bluetooth stack's tasks */
-#define CHORD_PRESS_MS  (800u)
 
 static uint8_t frame[SCREEN_W * SCREEN_H] __attribute__((aligned(4)));
 static app_t app;
@@ -80,16 +79,17 @@ static void print_status(uint32_t frame_us)
     static const char *const screens[] = {"MENU", "PAIRING", "CONFIRM", "GAME"};
     static const char *const phases[] = {"SERVE", "PLAY", "OVER"};
     const pong_t *p = &app.pong;
-    printf("STATUS screen=%s radio=%s sel=%u peers=%u peer_sel=%u coop=%d side=%u phase=%s "
-           "score=%u:%u ball=%ld,%ld paddles=%ld,%ld opponent=%s answers=%u,%u notice='%s' "
-           "scans=%lu work_us=%lu heap_used=%d stack_free=%lu\r\n",
-           screens[app.screen], simulated ? "SIM" : "BT", app.menu_sel, app.peer_count,
-           app.peer_sel, app.coop, app.side, phases[p->phase], p->score[0], p->score[1],
-           (long)(p->ball_x / 256), (long)(p->ball_y / 256), (long)(p->paddle[0] / 256),
-           (long)(p->paddle[1] / 256), (app.opponent.name[0] != '\0') ? app.opponent.name : "-",
-           app.my_answer, app.their_answer, app.notice, (unsigned long)input_scans(),
-           (unsigned long)frame_us, (int)mallinfo().uordblks,
-           (unsigned long)uxTaskGetStackHighWaterMark(NULL));
+    printf(
+        "STATUS screen=%s radio=%s sel=%u peers=%u peer_sel=%u coop=%d side=%u phase=%s paused=%d "
+        "score=%u:%u ball=%ld,%ld paddles=%ld,%ld opponent=%s answers=%u,%u notice='%s' "
+        "scans=%lu work_us=%lu heap_used=%d stack_free=%lu\r\n",
+        screens[app.screen], simulated ? "SIM" : "BT", app.menu_sel, app.peer_count, app.peer_sel,
+        app.coop, app.side, phases[p->phase], app_paused(&app), p->score[0], p->score[1],
+        (long)(p->ball_x / 256), (long)(p->ball_y / 256), (long)(p->paddle[0] / 256),
+        (long)(p->paddle[1] / 256), (app.opponent.name[0] != '\0') ? app.opponent.name : "-",
+        app.my_answer, app.their_answer, app.notice, (unsigned long)input_scans(),
+        (unsigned long)frame_us, (int)mallinfo().uordblks,
+        (unsigned long)uxTaskGetStackHighWaterMark(NULL));
     for (int i = 0; (app.screen == SCR_PAIRING) && (i < app.peer_count); i++)
     {
         printf("PEER %d %s %d\r\n", i, app.peers[i].info.name, app.peers[i].info.rssi);
@@ -97,9 +97,8 @@ static void print_status(uint32_t frame_us)
     ble_link_print_status();
 }
 
-static void merge_uart(const uart_request_t *req, input_t *in, uint32_t now)
+static void merge_uart(const uart_request_t *req, input_t *in)
 {
-    static uint32_t chord_until;
     static ai_t pilot = {.rng = 1u, .aim = Q8(FIELD_W / 2), .speed = Q8(5), .max_error = Q8(34)};
 
     in->btn0 = in->btn0 || req->btn0;
@@ -109,18 +108,9 @@ static void merge_uart(const uart_request_t *req, input_t *in, uint32_t now)
         in->slider_active = true;
         in->slider = req->slider;
     }
-    if (req->autopilot && (app.screen == SCR_GAME))
+    if (req->autopilot && (app.screen == SCR_GAME) && !app_paused(&app))
     {
         bot_play(&app, &pilot, in);
-    }
-    if (req->chord)
-    {
-        chord_until = now + CHORD_PRESS_MS;
-    }
-    if ((int32_t)(chord_until - now) > 0)
-    {
-        in->btn0 = true;
-        in->btn1 = true;
     }
 }
 
@@ -154,7 +144,7 @@ static void game_task(void *arg)
         input_t in;
         uart_poll(&req);
         input_poll(&in);
-        merge_uart(&req, &in, game_now);
+        merge_uart(&req, &in);
         if (input_sw2_pressed())
         {
             choose_radio(!simulated, game_now);

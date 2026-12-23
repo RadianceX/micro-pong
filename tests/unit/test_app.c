@@ -149,17 +149,58 @@ static void test_game_speed_is_60_ticks_per_second(void)
     TEST_ASSERT_INT_WITHIN(3, 60, t - app[0].pong.timer);
 }
 
-static void test_single_buttons_do_nothing_in_game_but_holding_both_quits(void)
+static void test_pause_freezes_the_match_until_resumed(void)
 {
     press0(0);
+    ms(3000);
+    TEST_ASSERT_EQUAL(PHASE_PLAY, app[0].pong.phase);
+    press0(0); /* does nothing while playing */
+    TEST_ASSERT_FALSE(app_paused(&app[0]));
+    press1(0);
+    TEST_ASSERT_TRUE(app_paused(&app[0]));
+    const pong_t frozen = app[0].pong;
+    ms(5000);
+    TEST_ASSERT_EQUAL_MEMORY(&frozen, &app[0].pong, sizeof(frozen));
+    press0(0); /* RESUME is preselected */
+    TEST_ASSERT_FALSE(app_paused(&app[0]));
+    ms(RESUME_HOLD_MS / 2u);
+    TEST_ASSERT_EQUAL(frozen.ball_y, app[0].pong.ball_y); /* time to reach the slider */
+    ms(RESUME_HOLD_MS);
+    TEST_ASSERT_TRUE(frozen.ball_y != app[0].pong.ball_y);
+    press1(0);
+    ms(500);
+    press1(0); /* BTN1 is "back" and also resumes */
+    TEST_ASSERT_FALSE(app_paused(&app[0]));
+    TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
+}
+
+static void test_exit_from_pause(void)
+{
     press0(0);
     press1(0);
-    TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
-    in[0].btn0 = in[0].btn1 = true;
-    ms(300);
-    TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
-    ms(400);
+    ms(500);
+    slide(0, 300u);
+    TEST_ASSERT_EQUAL(1, app[0].pause_sel);
+    press0(0);
     TEST_ASSERT_EQUAL(SCR_MENU, app[0].screen);
+    press0(0); /* a new match does not start paused */
+    TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
+    TEST_ASSERT_FALSE(app_paused(&app[0]));
+}
+
+static void test_finger_left_on_the_slider_does_not_select_exit(void)
+{
+    press0(0);
+    in[0].slider_active = true;
+    in[0].slider = 300u;
+    ms(1000);
+    press1(0);
+    ms(2000);
+    TEST_ASSERT_EQUAL(0, app[0].pause_sel);
+    in[0].slider_active = false;
+    ms(100);
+    slide(0, 300u);
+    TEST_ASSERT_EQUAL(1, app[0].pause_sel);
 }
 
 /* ---- Pairing ---- */
@@ -345,14 +386,101 @@ static void test_guest_controls_own_side_and_sees_itself_at_the_bottom(void)
 static void test_leaving_ends_the_match_for_both(void)
 {
     start_coop();
-    in[1].btn0 = in[1].btn1 = true;
-    ms(800);
-    in[1].btn0 = in[1].btn1 = false;
+    press1(1);
+    ms(500);
+    slide(1, 300u);
+    press0(1);
     ms(500);
     TEST_ASSERT_EQUAL(SCR_MENU, app[1].screen);
     TEST_ASSERT_EQUAL(SCR_PAIRING, app[0].screen);
     TEST_ASSERT_EQUAL_STRING("BEN LEFT", app[0].notice);
     TEST_ASSERT_EQUAL(CONN_NONE, app[1].conn);
+}
+
+static void both_paused(bool paused)
+{
+    TEST_ASSERT_EQUAL(paused, app_paused(&app[0]));
+    TEST_ASSERT_EQUAL(paused, app_paused(&app[1]));
+}
+
+static void test_either_player_pauses_and_either_resumes(void)
+{
+    for (int who = 0; who < 4; who++)
+    {
+        const int pauser = who & 1;
+        const int resumer = who >> 1;
+        setUp();
+        start_coop();
+        ms(3000);
+        press1(pauser);
+        ms(500);
+        both_paused(true);
+        TEST_ASSERT_TRUE(app[pauser].pause_mine);
+        TEST_ASSERT_FALSE(app[1 - pauser].pause_mine);
+        const int32_t y = app[0].pong.ball_y;
+        ms(3u * PLAY_TIMEOUT_MS); /* a long pause is not a lost connection */
+        both_paused(true);
+        TEST_ASSERT_EQUAL(y, app[0].pong.ball_y);
+        TEST_ASSERT_INT_WITHIN(4, y, app[1].pong.ball_y);
+        press0(resumer);
+        ms(500);
+        both_paused(false);
+        ms(RESUME_HOLD_MS);
+        TEST_ASSERT_TRUE(y != app[0].pong.ball_y);
+    }
+}
+
+static void test_pause_agrees_despite_loss_and_simultaneous_presses(void)
+{
+    for (uint32_t seed = 1u; seed <= 40u; seed++)
+    {
+        setUp();
+        start_coop();
+        air.rng = seed;
+        air.loss_percent = 50u;
+        air.jitter_ms = 60u;
+        for (int round = 0; round < 6; round++)
+        {
+            /* Both press BTN1 up to ~100 ms apart. */
+            in[0].btn1 = true;
+            frames((int)((seed + (uint32_t)round) % 7u));
+            in[1].btn1 = true;
+            frames(2);
+            in[0].btn1 = in[1].btn1 = false;
+            ms(1500);
+            TEST_ASSERT_EQUAL(app_paused(&app[0]), app_paused(&app[1]));
+            TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
+            TEST_ASSERT_EQUAL(SCR_GAME, app[1].screen);
+        }
+    }
+}
+
+static void test_match_ends_when_the_peer_vanishes_during_pause(void)
+{
+    /* Silence (out of range, switched off). */
+    start_coop();
+    press1(0);
+    ms(500);
+    both_paused(true);
+    air.blackout = true;
+    ms(PLAY_TIMEOUT_MS + 300u);
+    for (int i = 0; i < 2; i++)
+    {
+        TEST_ASSERT_EQUAL(SCR_PAIRING, app[i].screen);
+        TEST_ASSERT_EQUAL_STRING("CONNECTION LOST", app[i].notice);
+        TEST_ASSERT_FALSE(app_paused(&app[i]));
+    }
+
+    /* The radio reports the loss itself. */
+    setUp();
+    start_coop();
+    press1(1);
+    ms(500);
+    both_paused(true);
+    app[1].link.ops->disconnect(app[1].link.ctx);
+    ms(200);
+    TEST_ASSERT_EQUAL(SCR_PAIRING, app[0].screen);
+    TEST_ASSERT_EQUAL_STRING("CONNECTION LOST", app[0].notice);
 }
 
 static void test_silent_radio_times_out_on_both_sides(void)
@@ -459,6 +587,11 @@ static void test_simulated_player_invites_us(void)
     world_ms(3000);
     TEST_ASSERT_EQUAL(SCR_GAME, me.screen);
     TEST_ASSERT_EQUAL(1, me.side);
+    world_ms(9000);
+    TEST_ASSERT_TRUE(app_paused(&me)); /* BOB pauses once... */
+    TEST_ASSERT_FALSE(me.pause_mine);
+    world_ms(4500);
+    TEST_ASSERT_FALSE(app_paused(&me)); /* ...and resumes */
 }
 
 int main(void)
@@ -468,7 +601,9 @@ int main(void)
     RUN_TEST(test_single_player_starts_immediately_and_runs_to_the_end);
     RUN_TEST(test_slider_drives_paddle_wall_to_wall_and_release_holds);
     RUN_TEST(test_game_speed_is_60_ticks_per_second);
-    RUN_TEST(test_single_buttons_do_nothing_in_game_but_holding_both_quits);
+    RUN_TEST(test_pause_freezes_the_match_until_resumed);
+    RUN_TEST(test_exit_from_pause);
+    RUN_TEST(test_finger_left_on_the_slider_does_not_select_exit);
     RUN_TEST(test_peers_are_sorted_by_signal_strength);
     RUN_TEST(test_only_pairing_devices_are_listed_and_they_expire);
     RUN_TEST(test_other_protocol_versions_are_hidden);
@@ -481,6 +616,9 @@ int main(void)
     RUN_TEST(test_match_with_loss_and_reordering);
     RUN_TEST(test_guest_controls_own_side_and_sees_itself_at_the_bottom);
     RUN_TEST(test_leaving_ends_the_match_for_both);
+    RUN_TEST(test_either_player_pauses_and_either_resumes);
+    RUN_TEST(test_pause_agrees_despite_loss_and_simultaneous_presses);
+    RUN_TEST(test_match_ends_when_the_peer_vanishes_during_pause);
     RUN_TEST(test_silent_radio_times_out_on_both_sides);
     RUN_TEST(test_start_survives_loss_of_any_packets_around_yes);
     RUN_TEST(test_simulated_players_accept_decline_and_ignore);

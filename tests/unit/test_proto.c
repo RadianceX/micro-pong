@@ -8,7 +8,7 @@ void tearDown(void) {}
 
 static void test_state_round_trip_within_quarter_step(void)
 {
-    packet_t in = {.type = PKT_STATE, .seq = 0xFFFEu}, out;
+    packet_t in = {.type = PKT_STATE, .seq = 0xFFFEu, .pause = 0xA5u}, out;
     uint8_t buf[PROTO_MAX_LEN];
     pong_init(&in.state, 5u);
     in.state.phase = PHASE_PLAY;
@@ -22,6 +22,7 @@ static void test_state_round_trip_within_quarter_step(void)
     TEST_ASSERT_LESS_OR_EQUAL(PROTO_MAX_LEN, len);
     TEST_ASSERT_TRUE(proto_decode(buf, len, &out));
     TEST_ASSERT_EQUAL(0xFFFE, out.seq);
+    TEST_ASSERT_EQUAL(0xA5, out.pause);
     TEST_ASSERT_INT_WITHIN(4, in.state.ball_x, out.state.ball_x);
     TEST_ASSERT_INT_WITHIN(4, in.state.ball_y, out.state.ball_y);
     TEST_ASSERT_EQUAL(in.state.vx, out.state.vx);
@@ -43,10 +44,11 @@ static void test_lobby_round_trip_with_longest_name(void)
 
 static void test_input_round_trip(void)
 {
-    packet_t in = {.type = PKT_INPUT, .paddle = Q8(PADDLE_MAX_X)}, out;
+    packet_t in = {.type = PKT_INPUT, .paddle = Q8(PADDLE_MAX_X), .pause = 7u}, out;
     uint8_t buf[PROTO_MAX_LEN];
     TEST_ASSERT_TRUE(proto_decode(buf, proto_encode(&in, buf), &out));
     TEST_ASSERT_EQUAL(Q8(PADDLE_MAX_X), out.paddle);
+    TEST_ASSERT_EQUAL(7, out.pause);
 }
 
 static void test_garbage_is_rejected_or_in_range(void)

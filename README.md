@@ -9,14 +9,16 @@ the computer, or two boards over Bluetooth LE.
 |---|---|
 | Menus | Slider left end: up, right end: down. BTN0: select. BTN1: back |
 | Match | Slider: your paddle (always the bottom one). First to 7 wins |
-| Match | Hold BTN0 + BTN1: quit |
+| Match | BTN1: pause. The pause menu offers RESUME and EXIT; BTN1 again also resumes |
 | Main menu | SW2: switch between the Bluetooth and the simulated radio |
 
 **Co-op:** open CO-OP on both boards. The list shows the other boards, strongest signal first. Pick one;
-both players get a YES/NO question and the match starts when both said yes.
+both players get a YES/NO question and the match starts when both said yes. Either player can pause or
+resume, and it applies to both boards. If one leaves or its connection is lost, also during a pause, the
+match ends and the other returns to the list. An interrupted match is not reconnected.
 
 **Co-op with one board:** press SW2 in the main menu so that it shows `RADIO: SIMULATED`. Four simulated
-players appear: ALICE accepts, BOB accepts and also invites you after a while, CAROL refuses, DAVE is
+players appear: ALICE accepts, BOB accepts and also invites you after a while and pauses each match once, CAROL refuses, DAVE is
 out of reach. They run the same game code as the board, over a simulated link with delay and 5% loss.
 
 ## Building

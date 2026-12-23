@@ -2,7 +2,7 @@
  * @file
  * @brief KitProg UART debug channel (460800 baud). Commands are lines:
  *
- *   BTN0, BTN1, CHORD     press a button for one frame / hold both until a match quits
+ *   BTN0, BTN1            press a button for one frame
  *   SLIDER <0..300>|OFF   put a finger on the slider / lift it
  *   AUTO 0|1              autopilot: the computer moves our paddle
  *   RADIO BT|SIM          choose the radio (main menu only)
@@ -30,10 +30,6 @@ static bool execute(const char *cmd)
     else if (strcmp(cmd, "BTN1") == 0)
     {
         state.btn1 = true;
-    }
-    else if (strcmp(cmd, "CHORD") == 0)
-    {
-        state.chord = true;
     }
     else if (strcmp(cmd, "SLIDER OFF") == 0)
     {
@@ -110,7 +106,6 @@ void uart_poll(uart_request_t *req)
     *req = state;
     state.btn0 = false;
     state.btn1 = false;
-    state.chord = false;
     state.radio = -1;
     state.status = false;
     state.dump = false;

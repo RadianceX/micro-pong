@@ -46,12 +46,24 @@ def key(slider):
     time.sleep(0.1)
 
 
+def leave_match():
+    """BTN1 opens the pause menu, its second entry is EXIT."""
+    if board.status()["paused"] == "0":
+        board.send("BTN1")
+    time.sleep(0.6)
+    board.send("SLIDER 300")
+    time.sleep(0.1)
+    board.send("SLIDER OFF")
+    time.sleep(0.1)
+    board.send("BTN0")
+
+
 def to_menu():
     for _ in range(4):
         screen = board.status()["screen"]
         if screen == "MENU":
             break
-        board.send("CHORD" if screen == "GAME" else "BTN1")
+        leave_match() if screen == "GAME" and board.status()["phase"] != "OVER" else board.send("BTN1")
         time.sleep(1.2)
     if board.status()["sel"] != "0":
         key(0)
@@ -96,7 +108,9 @@ def single_player():
 
     board.send("AUTO 1")
     balls, enemy, slowest = set(), set(), 0
-    for _ in range(60):
+    end = time.monotonic() + 20
+    # The AI rests while the ball flies away from it, so give it a few rallies.
+    while time.monotonic() < end and (len(balls) <= 30 or len(enemy) <= 5):
         status = board.status()
         balls.add(status["ball"])
         enemy.add(ints(status["paddles"])[1])
@@ -106,6 +120,16 @@ def single_player():
     check(len(balls) > 30, f"ball moves ({len(balls)} positions)")
     check(len(enemy) > 5, f"AI paddle moves ({len(enemy)} positions)")
     check(slowest < 16000, f"frames fit in 16 ms (slowest seen {slowest} us)")
+
+    board.send("BTN1")
+    status = board.wait(lambda s: s["paused"] == "1", 2, "pause")
+    check(True, "BTN1 pauses")
+    shot("paused")
+    time.sleep(1)
+    check(board.status()["ball"] == status["ball"], "ball stands still")
+    board.send("BTN0")
+    board.wait(lambda s: s["paused"] == "0" and s["ball"] != status["ball"], 4, "resume")
+    check(True, "RESUME continues the match")
 
     # Stay in a corner so that the match ends soon.
     board.send("AUTO 0")
@@ -151,9 +175,9 @@ def coop():
     status = board.wait(lambda s: s["score"] != "0:0", 180, "a point")
     check(status["screen"] == "GAME", f"co-op match runs: {status['score']}")
     board.send("AUTO 0")
-    board.send("CHORD")
+    leave_match()
     on("MENU")
-    check(True, "holding both buttons quits the match")
+    check(True, "EXIT in the pause menu leaves the match")
 
     # Now wait to be picked.
     time.sleep(0.5)
@@ -174,6 +198,13 @@ def coop():
         paddles.append(ints(board.status()["paddles"])[1])
     check(paddles[0] < paddles[1], f"guest controls the rotated paddle: {paddles}")
     shot("coop_guest")
+    status = board.wait(lambda s: s["paused"] == "1", 15, "Bob's pause")
+    check(True, "the opponent's pause stops our match too")
+    shot("coop_paused")
+    time.sleep(0.5)
+    board.send("BTN0")
+    board.wait(lambda s: s["paused"] == "0" and s["ball"] != status["ball"], 4, "resume")
+    check(True, "we can end the opponent's pause")
     status = board.wait(lambda s: s["phase"] == "OVER" or s["screen"] != "GAME", 180, "the end")
     check(status["phase"] == "OVER" and max(ints(status["score"])) == 7,
           f"guest sees the final score: {status['score']}")

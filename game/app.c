@@ -50,6 +50,7 @@ static void send_packet(app_t *a, uint8_t type)
     uint8_t buf[PROTO_MAX_LEN];
     pkt.answer = a->my_answer;
     pkt.paddle = a->pong.paddle[1];
+    pkt.pause = a->pause_count;
     pkt.state = a->pong;
     memcpy(pkt.name, a->self.name, sizeof(pkt.name));
     const size_t len = proto_encode(&pkt, buf);
@@ -87,6 +88,12 @@ static void drop_session(app_t *a)
     }
 }
 
+static uint8_t move_sel(uint8_t sel, int step, uint8_t count)
+{
+    const int next = (int)sel + step;
+    return ((next < 0) || (next >= (int)count)) ? sel : (uint8_t)next;
+}
+
 /* ---- Match ------------------------------------------------------------------------------ */
 
 static void start_match(app_t *a, bool coop)
@@ -95,6 +102,8 @@ static void start_match(app_t *a, bool coop)
     a->coop = coop;
     a->side = (coop && !a->initiator) ? 1u : 0u;
     a->tick_acc = 0u;
+    a->pause_count = 0u;
+    a->resume_at = a->now;
     a->next_tx = a->now;
     pong_init(&a->pong, a->seed);
     ai_init(&a->ai, a->seed ^ 0x5A5A5A5Au, AI_SPEED, AI_MAX_ERROR);
@@ -128,21 +137,64 @@ static void leave_match(app_t *a, screen_t next)
     go(a, next);
 }
 
-static void tick_match(app_t *a, const input_t *in, uint32_t dt, bool press0, bool press1)
+bool app_paused(const app_t *a)
 {
-    if (in->btn0 && in->btn1)
+    return (a->screen == SCR_GAME) && (a->pong.phase != PHASE_OVER) &&
+           ((a->pause_count & 1u) != 0u);
+}
+
+/** @brief Take over a new pause count, from our buttons or from the opponent. */
+static void set_pause_count(app_t *a, uint8_t count, bool mine)
+{
+    const bool was_paused = app_paused(a);
+    a->pause_count = count;
+    if (app_paused(a) && !was_paused)
     {
-        if (reached(a->now, a->chord_since + QUIT_HOLD_MS))
-        {
-            leave_match(a, SCR_MENU);
-            return;
-        }
+        a->pause_mine = mine;
+        a->pause_sel = 0u;
+        a->pause_since = a->now;
+        a->nav_locked = true; /* the finger is still where it steered the paddle */
+    }
+    else if (!app_paused(a) && was_paused)
+    {
+        a->resume_at = a->now + RESUME_HOLD_MS;
     }
     else
     {
-        a->chord_since = a->now;
+        /* Same state as before. */
     }
+}
 
+/** @return false when the player left the match. */
+static bool tick_pause(app_t *a, int nav, bool press0, bool press1)
+{
+    if (!app_paused(a))
+    {
+        if (press1 && (a->pong.phase != PHASE_OVER))
+        {
+            set_pause_count(a, (uint8_t)(a->pause_count + 1u), true);
+        }
+        return true;
+    }
+    a->pause_sel = move_sel(a->pause_sel, nav, 2u);
+    if (!reached(a->now, a->pause_since + POPUP_GUARD_MS))
+    {
+        return true;
+    }
+    if (press0 && (a->pause_sel == 1u))
+    {
+        leave_match(a, SCR_MENU);
+        return false;
+    }
+    if (press0 || press1)
+    {
+        set_pause_count(a, (uint8_t)(a->pause_count + 1u), true);
+    }
+    return true;
+}
+
+static void tick_match(app_t *a, const input_t *in, uint32_t dt, int nav, bool press0, bool press1)
+{
     if (a->pong.phase == PHASE_OVER)
     {
         if (reached(a->now, a->screen_since + POPUP_GUARD_MS))
@@ -164,15 +216,24 @@ static void tick_match(app_t *a, const input_t *in, uint32_t dt, bool press0, bo
             }
         }
     }
+    else if (!tick_pause(a, nav, press0, press1))
+    {
+        return;
+    }
+    else
+    {
+        /* Play on. */
+    }
 
     /* Without a finger the paddle stays where it was sent. */
-    if (in->slider_active)
+    if (in->slider_active && !app_paused(a))
     {
         pong_set_target(&a->pong, a->side, slider_to_x(a, in->slider));
     }
 
     /* One tick is 50/3 ms. */
-    a->tick_acc += dt * 3u;
+    const bool frozen = app_paused(a) || !reached(a->now, a->resume_at);
+    a->tick_acc = frozen ? 0u : (a->tick_acc + (dt * 3u));
     uint32_t steps = a->tick_acc / 50u;
     a->tick_acc %= 50u;
     steps = (steps > MAX_CATCH_UP) ? MAX_CATCH_UP : steps;
@@ -470,6 +531,10 @@ static void on_packet(app_t *a, const link_event_t *ev)
     }
     else if ((a->screen == SCR_GAME) && a->coop)
     {
+        if ((int8_t)(uint8_t)(pkt.pause - a->pause_count) > 0)
+        {
+            set_pause_count(a, pkt.pause, false);
+        }
         if ((pkt.type == PKT_STATE) && (a->side == 1u))
         {
             const uint8_t before = a->pong.phase;
@@ -598,7 +663,11 @@ static void tick_session(app_t *a)
 static int nav_step(app_t *a, const input_t *in)
 {
     int8_t dir = 0;
-    if (in->slider_active)
+    if (!in->slider_active)
+    {
+        a->nav_locked = false;
+    }
+    else if (!a->nav_locked)
     {
         dir = (in->slider < 100u) ? -1 : ((in->slider > 200u) ? 1 : 0);
     }
@@ -614,12 +683,6 @@ static int nav_step(app_t *a, const input_t *in)
         return dir;
     }
     return 0;
-}
-
-static uint8_t move_sel(uint8_t sel, int step, uint8_t count)
-{
-    const int next = (int)sel + step;
-    return ((next < 0) || (next >= (int)count)) ? sel : (uint8_t)next;
 }
 
 static void tick_menu(app_t *a, int nav, bool press0)
@@ -699,7 +762,6 @@ void app_init(app_t *a, link_t link, uint32_t seed, uint32_t now)
     a->link = link;
     a->seed = seed;
     a->now = now;
-    a->chord_since = now;
     a->notice_until = now;
     a->link.ops->self(a->link.ctx, &a->self);
 }
@@ -744,7 +806,7 @@ void app_tick(app_t *a, const input_t *in, uint32_t now)
         break;
     case SCR_GAME:
     default:
-        tick_match(a, in, dt, press0, press1);
+        tick_match(a, in, dt, nav, press0, press1);
         break;
     }
     tick_session(a);

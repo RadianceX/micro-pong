@@ -62,7 +62,8 @@ class Board:
             text = self.line(left)
             if text is not None and text.startswith(prefix):
                 return text
-        raise TimeoutError(f"no line starting with {prefix!r}")
+        raise TimeoutError(f"no line starting with {prefix!r}; last received: {self.log[-3:]}, "
+                           f"unfinished: {self.buffer[-80:]!r}")
 
     def send(self, command):
         self._write(command.encode() + b"\n")

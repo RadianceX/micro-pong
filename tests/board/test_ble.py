@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real Bluetooth test: the board against this PC (pc_peer.py) in both directions, plus refusal
+"""Real Bluetooth test: the board against this PC (pc_peer.py) in both directions, plus pause, refusal
 and link loss. Needs a flashed board on the UART, a BlueZ adapter and no other board nearby.
 Arguments: names of the scenarios to run (default: all)."""
 import os
@@ -25,12 +25,24 @@ def on(screen, timeout=5.0):
     return board.wait(lambda s: s["screen"] == screen, timeout, f"screen {screen}")
 
 
+def leave_match():
+    """BTN1 opens the pause menu, its second entry is EXIT."""
+    if board.status()["paused"] == "0":
+        board.send("BTN1")
+    time.sleep(0.6)
+    board.send("SLIDER 300")
+    time.sleep(0.1)
+    board.send("SLIDER OFF")
+    time.sleep(0.1)
+    board.send("BTN0")
+
+
 def to_pairing():
     for _ in range(4):
         screen = board.status()["screen"]
         if screen == "MENU":
             break
-        board.send("CHORD" if screen == "GAME" else "BTN1")
+        leave_match() if screen == "GAME" and board.status()["phase"] != "OVER" else board.send("BTN1")
         time.sleep(1.2)
     board.send("RADIO BT")
     board.wait(lambda s: "BLE READY" in s["ble"], 25, "Bluetooth ready")
@@ -84,7 +96,7 @@ def pc_listed():
 
 def board_picks_pc():
     to_pairing()
-    pc = peer("wait")
+    pc = peer("wait", "--pause", "18")
     try:
         pc_listed()
         board.send("BTN0")
@@ -93,7 +105,14 @@ def board_picks_pc():
         check(True, "the PC's YES arrives")
         board.send("BTN0")
         play(0)
-        board.send("CHORD")
+        status = board.wait(lambda s: s["paused"] == "1", 15, "the PC's pause")
+        check(True, "the PC pauses the board")
+        time.sleep(5)
+        check(board.status()["ball"] == status["ball"], "pause outlasts the 3 s timeout")
+        board.send("BTN0")
+        board.wait(lambda s: s["paused"] == "0" and s["ball"] != status["ball"], 4, "resume")
+        check(True, "the board resumes the match")
+        leave_match()
         on("MENU")
         time.sleep(1)
     finally:
@@ -109,9 +128,12 @@ def pc_picks_board():
         time.sleep(0.6)
         board.send("BTN0")
         play(1)
+        board.send("BTN1")
+        time.sleep(1)
+        check(board.status()["paused"] == "1", "the board pauses as guest")
         pc.kill()  # BlueZ keeps the radio link up, so only the silence tells the board
         status = on("PAIRING", 8)
-        check(status["notice"] == "CONNECTION LOST", f"silent peer: {status['notice']}")
+        check(status["notice"] == "CONNECTION LOST", f"peer vanishes during the pause: {status['notice']}")
         board.wait(lambda s: "conn=0 " in s["ble"] and "radio=1" in s["ble"], 5, "radio back on")
         check(True, "board is visible again after the loss")
     finally:

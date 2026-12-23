@@ -11,7 +11,7 @@
 
 #include "pong.h"
 
-#define PROTO_VERSION  (1u)
+#define PROTO_VERSION  (2u)
 #define PROTO_MAX_LEN  (20u)
 #define PROTO_NAME_LEN (13u) /**< Including the terminating NUL. */
 
@@ -37,6 +37,7 @@ typedef struct
     uint8_t answer;            /**< PKT_LOBBY */
     char name[PROTO_NAME_LEN]; /**< PKT_LOBBY */
     int32_t paddle;            /**< PKT_INPUT, Q8 */
+    uint8_t pause;             /**< PKT_STATE and PKT_INPUT: see app_t.pause_count */
     pong_t state;              /**< PKT_STATE; rng, targets and paddle[1] are not transmitted */
 } packet_t;
 

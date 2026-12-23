@@ -29,7 +29,6 @@ typedef struct
 {
     bool btn0; /**< One-frame pulses. */
     bool btn1;
-    bool chord; /**< Hold both buttons long enough to quit a match. */
     bool slider_on;
     uint16_t slider;
     bool autopilot;

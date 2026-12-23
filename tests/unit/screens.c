@@ -49,5 +49,6 @@ int main(int argc, char **argv)
     me.menu_sel = 1u; press(); shot(dir, "5search"); run(4000, false); shot(dir, "6pairing");
     press(); run(600, false); shot(dir, "7confirm"); press(); run(100, false); shot(dir, "8waiting");
     run(9000, true); shot(dir, "9coop");
+    in.slider_active = false; in.btn1 = true; run(40, false); in.btn1 = false; run(40, false); shot(dir, "10paused");
     return 0;
 }

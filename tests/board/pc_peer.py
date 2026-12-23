@@ -4,7 +4,8 @@
     pc_peer.py wait     advertise as PONG-PC and wait for the board to pick us (PC: GATT server)
     pc_peer.py invite   find the board and pick it (PC: GATT client)
 
-Options: --no (answer NO instead of YES), --seconds N (default 120).
+Options: --no (answer NO instead of YES), --pause N (pause N seconds into the match),
+--seconds N (default 120).
 The game logic is the board's own code, compiled for the PC (peer_shim.c). Prints one line per
 change. Needs python3-dbus, python3-gi and a C compiler. It changes no adapter settings and never
 pairs; the board's entry is removed from BlueZ's device cache on exit.
@@ -25,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ADAPTER = "/org/bluez/hci0"
 SERVICE = "8f1d0001-6d69-6372-6f50-6f6e67000001"
 PACKET = "8f1d0001-6d69-6372-6f50-6f6e67000002"
-COMPANY, MAGIC, VERSION = 0xFFFF, b"uPNG", 1
+COMPANY, MAGIC, VERSION = 0xFFFF, b"uPNG", 2
 PROPS = "org.freedesktop.DBus.Properties"
 OBJECTS = "org.freedesktop.DBus.ObjectManager"
 DEVICE, CHAR = "org.bluez.Device1", "org.bluez.GattCharacteristic1"
@@ -98,7 +99,7 @@ class PacketChar(dbus.service.Object):
 
 
 class Peer:
-    def __init__(self, bus, lib, invite, accept):
+    def __init__(self, bus, lib, invite, accept, pause):
         self.bus, self.lib, self.invite = bus, lib, invite
         self.adapter = bus.get_object("org.bluez", ADAPTER)
         own = str(self.adapter.Get("org.bluez.Adapter1", "Address", dbus_interface=PROPS))
@@ -110,7 +111,7 @@ class Peer:
         self.scanning = self.advertising = False
         self.sent = self.got = 0
         self.last = None
-        lib.peer_init(address(own), b"PONG-PC", invite, accept, 0)
+        lib.peer_init(address(own), b"PONG-PC", invite, accept, pause * 1000, 0)
         bus.add_signal_receiver(self.added, "InterfacesAdded", OBJECTS)
         bus.add_signal_receiver(self.changed, "PropertiesChanged", PROPS, path_keyword="path")
         self.char = PacketChar(bus, "/pong/service/char", self)
@@ -235,10 +236,10 @@ class Peer:
         if lib.peer_take_hangup():
             self.hang_up()
         state = (SCREENS[lib.peer_screen()], lib.peer_side(), PHASES[lib.peer_phase()],
-                 lib.peer_score(0), lib.peer_score(1))
+                 lib.peer_score(0), lib.peer_score(1), lib.peer_paused())
         if state != self.last:
             self.last = state
-            say("screen=%s side=%d phase=%s score=%d:%d" % state,
+            say("screen=%s side=%d phase=%s score=%d:%d paused=%d" % state,
                 "paddles=%d,%d" % (lib.peer_paddle(0), lib.peer_paddle(1)),
                 "opponent=" + lib.peer_opponent().decode(), "sent=%d got=%d" % (self.sent, self.got),
                 "notice='%s'" % lib.peer_notice().decode())
@@ -263,11 +264,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("mode", choices=["wait", "invite"])
     parser.add_argument("--no", action="store_true")
+    parser.add_argument("--pause", type=int, default=0)
     parser.add_argument("--seconds", type=int, default=120)
     args = parser.parse_args()
 
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
-    peer = Peer(dbus.SystemBus(), build(), args.mode == "invite", not args.no)
+    peer = Peer(dbus.SystemBus(), build(), args.mode == "invite", not args.no, args.pause)
     loop = GLib.MainLoop()
     GLib.timeout_add(10, peer.tick)
     GLib.timeout_add_seconds(args.seconds, loop.quit)
