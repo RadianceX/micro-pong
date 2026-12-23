@@ -1,41 +1,49 @@
-/** @file @brief Screens and co-op session. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief Screens and co-op session.
+ */
 #include "app.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#define TX_PERIOD_LOBBY  (100u)
-#define TX_PERIOD_PLAY   (30u) /* every second frame of the board's 16 ms loop */
-#define SORT_PERIOD      (500u)
-#define NOTICE_MS        (3000u)
-#define NAV_FIRST_REPEAT (500u)
-#define NAV_REPEAT       (250u)
-#define POPUP_GUARD_MS   (400u) /* a screen that opens by itself ignores buttons this long */
-#define CLOSING_REPEATS  (3u)
-#define MAX_CATCH_UP     (6u)
-#define SLIDER_MARGIN    (30) /* both walls are reachable before the slider's ends */
+#include "timing.h"
 
-#define AI_SPEED     (Q8(4))
-#define AI_MAX_ERROR (Q8(38))
+#define TX_PERIOD_LOBBY  (100u)  /**< Between packets while answering. */
+#define TX_PERIOD_PLAY   (30u)   /**< Every second frame of the board's 16 ms loop. */
+#define SORT_PERIOD      (500u)  /**< Between two sortings of the list. */
+#define NOTICE_MS        (3000u) /**< How long a notice stays. */
+#define NAV_FIRST_REPEAT (500u)  /**< Hold a slider end this long to repeat. */
+#define NAV_REPEAT       (250u)  /**< Between repeats. */
+#define POPUP_GUARD_MS   (400u)  /**< A screen that opens by itself ignores buttons this long. */
+#define CLOSING_REPEATS  (3u)    /**< Times the final packet is sent. */
+#define MAX_CATCH_UP     (6u)    /**< Match ticks per frame at most. */
+#define SLIDER_MARGIN    (30)    /**< Both walls are reachable before the slider's ends. */
+
+#define AI_SPEED     (Q8(4))  /**< The computer's aim, per tick. */
+#define AI_MAX_ERROR (Q8(38)) /**< The computer's aiming error. */
 
 /* Simultaneous picks: if both sides kept initiating, neither would be connectable. The device
  * with the higher address keeps trying; the lower one stays connectable in between. */
-#define ATTEMPT_HIGH_MS (4000u)
-#define ATTEMPT_LOW_MS  (2500u)
-#define PAUSE_HIGH_MS   (200u)
-#define PAUSE_LOW_MS    (1500u)
+#define ATTEMPT_HIGH_MS (4000u) /**< Dialing time, higher address. */
+#define ATTEMPT_LOW_MS  (2500u) /**< Dialing time, lower address. */
+#define PAUSE_HIGH_MS   (200u)  /**< Pause between attempts, higher address. */
+#define PAUSE_LOW_MS    (1500u) /**< Pause between attempts, lower address. */
 
-static bool reached(uint32_t now, uint32_t when)
-{
-    return (int32_t)(now - when) >= 0;
-}
-
+/** @brief Open a screen. */
 static void go(app_t *a, screen_t screen)
 {
     a->screen = screen;
     a->screen_since = a->now;
 }
 
+/** @brief Show a message for a while: who and what are joined. */
 static void notice(app_t *a, const char *who, const char *what)
 {
     (void)snprintf(a->notice, sizeof(a->notice), "%s%s", who, what);
@@ -44,22 +52,24 @@ static void notice(app_t *a, const char *who, const char *what)
 
 /* ---- Sending ---------------------------------------------------------------------------- */
 
-static void send_packet(app_t *a, uint8_t type)
+/** @brief Send a packet of this type with everything it may carry. */
+static void send_packet(app_t *a, pkt_type_t type)
 {
-    packet_t pkt = {.type = type, .seq = ++a->tx_seq};
+    a->tx_seq++;
+    packet_t pkt = {.type = type, .seq = a->tx_seq};
     uint8_t buf[PROTO_MAX_LEN];
     pkt.answer = a->my_answer;
     pkt.paddle = a->pong.paddle[1];
     pkt.pause = a->pause_count;
     pkt.state = a->pong;
-    memcpy(pkt.name, a->self.name, sizeof(pkt.name));
+    (void)memcpy(pkt.name, a->self.name, sizeof(pkt.name));
     const size_t len = proto_encode(&pkt, buf);
     /* A refused packet is simply superseded by the next one. */
     (void)a->link.ops->send(a->link.ctx, buf, len);
 }
 
 /** @brief End the session; the last word is repeated a few times because packets can be lost. */
-static void close_session(app_t *a, uint8_t last_packet)
+static void close_session(app_t *a, pkt_type_t last_packet)
 {
     if (a->conn == CONN_OPEN)
     {
@@ -79,6 +89,7 @@ static void close_session(app_t *a, uint8_t last_packet)
     }
 }
 
+/** @brief Hang up at once. */
 static void drop_session(app_t *a)
 {
     if (a->conn != CONN_NONE)
@@ -88,6 +99,7 @@ static void drop_session(app_t *a)
     }
 }
 
+/** @brief Move a cursor within a list of count rows. */
 static uint8_t move_sel(uint8_t sel, int step, uint8_t count)
 {
     const int next = (int)sel + step;
@@ -96,6 +108,7 @@ static uint8_t move_sel(uint8_t sel, int step, uint8_t count)
 
 /* ---- Match ------------------------------------------------------------------------------ */
 
+/** @brief Begin a match. The side that picked the other one hosts it. */
 static void start_match(app_t *a, bool coop)
 {
     a->seed = (a->seed * 1664525u) + 1013904223u + a->now;
@@ -111,6 +124,7 @@ static void start_match(app_t *a, bool coop)
     go(a, SCR_GAME);
 }
 
+/** @brief World x for a slider position, Q8. */
 static int32_t slider_to_x(const app_t *a, uint16_t slider)
 {
     const int32_t span = SLIDER_MAX - (2 * SLIDER_MARGIN);
@@ -129,6 +143,7 @@ uint16_t app_slider_for(const app_t *a, int32_t x)
     return (uint16_t)((s < 0) ? 0 : ((s > SLIDER_MAX) ? SLIDER_MAX : s));
 }
 
+/** @brief Leave for another screen and tell the opponent. */
 static void leave_match(app_t *a, screen_t next)
 {
     if (a->coop)
@@ -149,6 +164,7 @@ bool app_reconnecting(const app_t *a)
     return (a->screen == SCR_GAME) && a->coop && (a->pong.phase != PHASE_OVER) && a->stalled;
 }
 
+/** @brief Freeze the match and start the countdown. */
 static void stall(app_t *a)
 {
     if (!a->stalled)
@@ -158,6 +174,7 @@ static void stall(app_t *a)
     }
 }
 
+/** @brief The opponent did not come back. */
 static void lose_match(app_t *a)
 {
     drop_session(a);
@@ -221,7 +238,7 @@ static bool tick_pause(app_t *a, int nav, bool press0, bool press1)
         return true;
     }
     a->pause_sel = move_sel(a->pause_sel, nav, 2u);
-    if (!reached(a->now, a->pause_since + POPUP_GUARD_MS))
+    if (!time_reached(a->now, a->pause_since + POPUP_GUARD_MS))
     {
         return true;
     }
@@ -237,11 +254,12 @@ static bool tick_pause(app_t *a, int nav, bool press0, bool press1)
     return true;
 }
 
+/** @brief One frame of a match: menus on top of it, time, and packets. */
 static void tick_match(app_t *a, const input_t *in, uint32_t dt, int nav, bool press0, bool press1)
 {
     if (a->pong.phase == PHASE_OVER)
     {
-        if (reached(a->now, a->screen_since + POPUP_GUARD_MS))
+        if (time_reached(a->now, a->screen_since + POPUP_GUARD_MS))
         {
             if (press0 && a->coop)
             {
@@ -284,14 +302,14 @@ static void tick_match(app_t *a, const input_t *in, uint32_t dt, int nav, bool p
     }
 
     /* One tick is 50/3 ms. */
-    const bool frozen = app_paused(a) || app_reconnecting(a) || !reached(a->now, a->resume_at);
+    const bool frozen = app_paused(a) || app_reconnecting(a) || !time_reached(a->now, a->resume_at);
     a->tick_acc = frozen ? 0u : (a->tick_acc + (dt * 3u));
     uint32_t steps = a->tick_acc / 50u;
     a->tick_acc %= 50u;
     steps = (steps > MAX_CATCH_UP) ? MAX_CATCH_UP : steps;
     for (; steps > 0u; steps--)
     {
-        const uint8_t before = a->pong.phase;
+        const pong_phase_t before = a->pong.phase;
         if (!a->coop)
         {
             pong_set_target(&a->pong, 1, ai_step(&a->ai, &a->pong, 1));
@@ -303,22 +321,22 @@ static void tick_match(app_t *a, const input_t *in, uint32_t dt, int nav, bool p
         }
     }
 
-    if (app_reconnecting(a) && reached(a->now, a->rejoin_deadline))
+    if (app_reconnecting(a) && time_reached(a->now, a->rejoin_deadline))
     {
         lose_match(a);
     }
     else if (a->coop && (a->conn == CONN_OPEN))
     {
-        if (reached(a->now, a->last_rx + PLAY_TIMEOUT_MS))
+        if (time_reached(a->now, a->last_rx + PLAY_TIMEOUT_MS))
         {
             on_link_lost(a);
             return;
         }
-        if (reached(a->now, a->last_rx + STALL_MS) && !app_paused(a))
+        if (time_reached(a->now, a->last_rx + STALL_MS) && !app_paused(a))
         {
             stall(a);
         }
-        if (reached(a->now, a->next_tx))
+        if (time_reached(a->now, a->next_tx))
         {
             a->next_tx = a->now + TX_PERIOD_PLAY;
             send_packet(a, (a->side == 0u) ? PKT_STATE : PKT_INPUT);
@@ -332,6 +350,7 @@ static void tick_match(app_t *a, const input_t *in, uint32_t dt, int nav, bool p
 
 /* ---- Peer list -------------------------------------------------------------------------- */
 
+/** @brief Add or update a device that advertised. */
 static void see_peer(app_t *a, const link_peer_t *peer)
 {
     if (peer->version != PROTO_VERSION)
@@ -351,13 +370,14 @@ static void see_peer(app_t *a, const link_peer_t *peer)
     {
         slot->rssi_q4 =
             (int16_t)(slot->rssi_q4 + ((((int16_t)peer->rssi * 16) - slot->rssi_q4) / 4));
-        memcpy(slot->info.name, peer->name, sizeof(slot->info.name));
+        (void)memcpy(slot->info.name, peer->name, sizeof(slot->info.name));
     }
     else
     {
         if (a->peer_count < APP_MAX_PEERS)
         {
-            slot = &a->peers[a->peer_count++];
+            slot = &a->peers[a->peer_count];
+            a->peer_count++;
         }
         else if (peer->rssi > a->peers[APP_MAX_PEERS - 1u].info.rssi)
         {
@@ -377,7 +397,7 @@ static void see_peer(app_t *a, const link_peer_t *peer)
 /** @brief Drop silent peers and sort by signal. The cursor follows the peer, not the row. */
 static void refresh_peers(app_t *a)
 {
-    if (!reached(a->now, a->next_sort))
+    if (!time_reached(a->now, a->next_sort))
     {
         return;
     }
@@ -387,17 +407,18 @@ static void refresh_peers(app_t *a)
     const bool had_selection = a->peer_sel < a->peer_count;
     if (had_selection)
     {
-        memcpy(selected, a->peers[a->peer_sel].info.addr, sizeof(selected));
+        (void)memcpy(selected, a->peers[a->peer_sel].info.addr, sizeof(selected));
     }
 
     uint8_t kept = 0u;
     for (uint8_t i = 0u; i < a->peer_count; i++)
     {
-        if (!reached(a->now, a->peers[i].last_seen + PEER_EXPIRE_MS))
+        if (!time_reached(a->now, a->peers[i].last_seen + PEER_EXPIRE_MS))
         {
             app_peer_t entry = a->peers[i];
             entry.info.rssi = (int8_t)(entry.rssi_q4 / 16);
-            uint8_t at = kept++;
+            uint8_t at = kept;
+            kept++;
             while ((at > 0u) && (a->peers[at - 1u].info.rssi < entry.info.rssi))
             {
                 a->peers[at] = a->peers[at - 1u];
@@ -424,6 +445,7 @@ static void refresh_peers(app_t *a)
 
 /* ---- Session ---------------------------------------------------------------------------- */
 
+/** @brief Ask the player: play together? */
 static void open_confirm(app_t *a)
 {
     a->my_answer = ANSWER_NONE;
@@ -432,6 +454,7 @@ static void open_confirm(app_t *a)
     go(a, SCR_CONFIRM);
 }
 
+/** @brief Invite a device. */
 static void pick_peer(app_t *a, const link_peer_t *peer)
 {
     a->opponent = *peer;
@@ -442,15 +465,16 @@ static void pick_peer(app_t *a, const link_peer_t *peer)
     open_confirm(a);
 }
 
+/** @brief Dial the picked device until it answers or time is up. */
 static void tick_picking(app_t *a)
 {
-    if (reached(a->now, a->pick_deadline))
+    if (time_reached(a->now, a->pick_deadline))
     {
         drop_session(a);
         notice(a, "NO REPLY: ", a->opponent.name);
         go(a, SCR_PAIRING);
     }
-    else if (!a->attempting && reached(a->now, a->next_attempt))
+    else if (!a->attempting && time_reached(a->now, a->next_attempt))
     {
         const bool high = memcmp(a->self.addr, a->opponent.addr, sizeof(a->self.addr)) > 0;
         a->attempting = true;
@@ -463,6 +487,7 @@ static void tick_picking(app_t *a)
     }
 }
 
+/** @brief A connection was made, by us or by somebody else. */
 static void on_connected(app_t *a, const link_event_t *ev)
 {
     const bool picked_them = ((a->conn == CONN_PICKING) || (a->conn == CONN_REJOINING)) &&
@@ -493,6 +518,7 @@ static void on_connected(app_t *a, const link_event_t *ev)
     a->rx_any = false;
 }
 
+/** @brief The other side or the radio ended the connection. */
 static void on_disconnected(app_t *a)
 {
     const conn_t was = a->conn;
@@ -518,9 +544,10 @@ static void on_disconnected(app_t *a)
     }
 }
 
+/** @brief The opponent's answer so far. */
 static void on_lobby(app_t *a, const packet_t *pkt)
 {
-    memcpy(a->opponent.name, pkt->name, sizeof(a->opponent.name));
+    (void)memcpy(a->opponent.name, pkt->name, sizeof(a->opponent.name));
     const bool new_invitation = app_reconnecting(a) && (pkt->answer == ANSWER_NONE);
     if ((a->screen == SCR_PAIRING) || new_invitation)
     {
@@ -547,6 +574,7 @@ static void on_lobby(app_t *a, const packet_t *pkt)
     }
 }
 
+/** @brief The opponent left. */
 static void on_bye(app_t *a)
 {
     drop_session(a);
@@ -566,6 +594,7 @@ static void on_bye(app_t *a)
     }
 }
 
+/** @brief Check a packet and act on it. */
 static void on_packet(app_t *a, const link_event_t *ev)
 {
     packet_t pkt;
@@ -615,7 +644,7 @@ static void on_packet(app_t *a, const link_event_t *ev)
         }
         if ((pkt.type == PKT_STATE) && (a->side == 1u))
         {
-            const uint8_t before = a->pong.phase;
+            const pong_phase_t before = a->pong.phase;
             proto_apply_state(&pkt.state, &a->pong);
             if ((a->pong.phase == PHASE_OVER) && (before != PHASE_OVER))
             {
@@ -637,6 +666,7 @@ static void on_packet(app_t *a, const link_event_t *ev)
     }
 }
 
+/** @brief Handle all waiting radio events. */
 static void poll_link(app_t *a)
 {
     link_event_t ev;
@@ -692,13 +722,13 @@ static void tick_session(app_t *a)
     else if (a->conn == CONN_REJOINING)
     {
         /* Roles are kept: the host dials, the guest waits to be dialed. */
-        if ((a->side == 0u) && !a->attempting && reached(a->now, a->next_attempt))
+        if ((a->side == 0u) && !a->attempting && time_reached(a->now, a->next_attempt))
         {
             a->attempting = true;
             a->link.ops->connect(a->link.ctx, a->opponent.addr, ATTEMPT_HIGH_MS);
         }
     }
-    else if ((a->conn == CONN_CLOSING) && reached(a->now, a->next_tx))
+    else if ((a->conn == CONN_CLOSING) && time_reached(a->now, a->next_tx))
     {
         if (a->closing_sends == 0u)
         {
@@ -713,7 +743,7 @@ static void tick_session(app_t *a)
     }
     else if ((a->conn == CONN_OPEN) && (a->screen != SCR_GAME))
     {
-        if (reached(a->now, a->last_rx + LOBBY_TIMEOUT_MS))
+        if (time_reached(a->now, a->last_rx + LOBBY_TIMEOUT_MS))
         {
             drop_session(a);
             if (a->screen == SCR_CONFIRM)
@@ -722,7 +752,7 @@ static void tick_session(app_t *a)
                 go(a, SCR_PAIRING);
             }
         }
-        else if (reached(a->now, a->next_tx))
+        else if (time_reached(a->now, a->next_tx))
         {
             a->next_tx = a->now + TX_PERIOD_LOBBY;
             send_packet(a, PKT_LOBBY);
@@ -768,13 +798,17 @@ static int nav_step(app_t *a, const input_t *in)
     {
         dir = (in->slider < 100u) ? -1 : ((in->slider > 200u) ? 1 : 0);
     }
+    else
+    {
+        /* Waiting until the finger is lifted. */
+    }
     if (dir != a->nav_dir)
     {
         a->nav_dir = dir;
         a->nav_next = a->now + NAV_FIRST_REPEAT;
         return dir;
     }
-    if ((dir != 0) && reached(a->now, a->nav_next))
+    if ((dir != 0) && time_reached(a->now, a->nav_next))
     {
         a->nav_next = a->now + NAV_REPEAT;
         return dir;
@@ -782,6 +816,7 @@ static int nav_step(app_t *a, const input_t *in)
     return 0;
 }
 
+/** @brief Main menu. */
 static void tick_menu(app_t *a, int nav, bool press0)
 {
     a->menu_sel = move_sel(a->menu_sel, nav, MENU_ITEMS);
@@ -802,6 +837,7 @@ static void tick_menu(app_t *a, int nav, bool press0)
     }
 }
 
+/** @brief List of opponents. */
 static void tick_pairing(app_t *a, int nav, bool press0, bool press1)
 {
     refresh_peers(a);
@@ -822,9 +858,10 @@ static void tick_pairing(app_t *a, int nav, bool press0, bool press1)
     }
 }
 
+/** @brief "Play together?" The match starts when both said yes. */
 static void tick_confirm(app_t *a, int nav, bool press0, bool press1)
 {
-    if (reached(a->now, a->screen_since + POPUP_GUARD_MS))
+    if (time_reached(a->now, a->screen_since + POPUP_GUARD_MS))
     {
         if (a->my_answer == ANSWER_NONE)
         {
@@ -855,7 +892,7 @@ static void tick_confirm(app_t *a, int nav, bool press0, bool press1)
 
 void app_init(app_t *a, link_t link, uint32_t seed, uint32_t now)
 {
-    memset(a, 0, sizeof(*a));
+    (void)memset(a, 0, sizeof(*a));
     a->link = link;
     a->seed = seed;
     a->now = now;
@@ -878,7 +915,7 @@ void app_tick(app_t *a, const input_t *in, uint32_t now)
 {
     const uint32_t dt = now - a->now;
     a->now = now;
-    if (reached(now, a->notice_until))
+    if (time_reached(now, a->notice_until))
     {
         a->notice[0] = '\0';
     }

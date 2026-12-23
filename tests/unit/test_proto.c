@@ -1,10 +1,20 @@
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
 #include <string.h>
 
 #include "proto.h"
 #include "unity.h"
 
-void setUp(void) {}
-void tearDown(void) {}
+void setUp(void)
+{
+}
+void tearDown(void)
+{
+}
 
 static void test_state_round_trip_within_quarter_step(void)
 {
@@ -59,9 +69,15 @@ static void test_garbage_is_rejected_or_in_range(void)
     for (int n = 0; n < 200000; n++)
     {
         const size_t len = rng_next(&rng) % sizeof(buf);
-        for (size_t i = 0; i < len; i++) { buf[i] = (uint8_t)(rng_next(&rng) >> 11); }
+        for (size_t i = 0; i < len; i++)
+        {
+            buf[i] = (uint8_t)(rng_next(&rng) >> 11);
+        }
         buf[0] = (uint8_t)(rng_next(&rng) % 6u);
-        if (!proto_decode(buf, len, &out)) { continue; }
+        if (!proto_decode(buf, len, &out))
+        {
+            continue;
+        }
         TEST_ASSERT_NOT_NULL(memchr(out.name, '\0', PROTO_NAME_LEN));
         if (out.type == PKT_STATE)
         {

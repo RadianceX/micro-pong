@@ -11,12 +11,14 @@ game/                 Portable C11. No vendor headers, no globals: everything li
   link.h              The transport contract: discovery, connect, send, events
   fake_link.*         Simulated radio: virtual peers, RSSI drift, latency, jitter, packet loss
   sim_peer.*          The remote end behind the fake radio: a second, complete app instance
+  timing.h            Comparing clocks that wrap around
   app.*               Screens and co-op session state machine
   render.*  font.*    Draws an app into a 320x240 8-bit indexed frame
 pong-062/             ModusToolbox application for CY8CKIT-062-WIFI-BT + CY8CKIT-028-TFT
   source/             Display, CapSense, debug UART, BLE link, main loop
 tests/unit/           PC tests (Unity) of everything in game/
 tests/board/          Tools and tests for a real board: UART control, scripted play, PC as BLE peer
+tests/static/         Formatting, documentation and MISRA checks
 ```
 
 ## Playing field

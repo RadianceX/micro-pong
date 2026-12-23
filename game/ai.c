@@ -1,4 +1,13 @@
-/** @file @brief Computer player. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief Computer player.
+ */
 #include "ai.h"
 
 void ai_init(ai_t *ai, uint32_t seed, int32_t speed, int32_t max_error)
@@ -18,7 +27,8 @@ static int32_t landing_x(const pong_t *p, int side)
                                       : Q8(PADDLE_INSET + PADDLE_H + (BALL_SIZE / 2));
     const int32_t lo = Q8(BALL_SIZE / 2);
     const int32_t span = Q8(FIELD_W - BALL_SIZE);
-    int32_t x = p->ball_x + (int32_t)(((int64_t)p->vx * (plane - p->ball_y)) / p->vy) - lo;
+    const int32_t way = plane - p->ball_y;
+    int32_t x = p->ball_x + (int32_t)(((int64_t)p->vx * way) / p->vy) - lo;
     x %= 2 * span;
     if (x < 0)
     {
@@ -39,8 +49,9 @@ int32_t ai_step(ai_t *ai, const pong_t *p, int side)
     {
         if (!ai->approaching && (ai->max_error > 0))
         {
-            const uint32_t range = (uint32_t)((2 * ai->max_error) + 1);
-            ai->error = (int32_t)(rng_next(&ai->rng) % range) - ai->max_error;
+            const int32_t range = (2 * ai->max_error) + 1;
+            const uint32_t pick = rng_next(&ai->rng) % (uint32_t)range;
+            ai->error = (int32_t)pick - ai->max_error;
         }
         goal = landing_x(p, side) + ai->error;
     }

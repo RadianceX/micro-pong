@@ -1,13 +1,23 @@
-/** @file @brief Co-op packets. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief Co-op packets.
+ */
 #include "proto.h"
 
 #include <string.h>
 
-#define LEN_HEADER    (3u)
-#define LEN_LOBBY_MIN (4u)
-#define LEN_STATE     (18u)
-#define LEN_INPUT     (6u)
+#define LEN_HEADER    (3u)  /**< Type and sequence number. */
+#define LEN_LOBBY_MIN (4u)  /**< PKT_LOBBY with an empty name. */
+#define LEN_STATE     (18u) /**< PKT_STATE. */
+#define LEN_INPUT     (6u)  /**< PKT_INPUT. */
 
+/** @brief Store the low 16 bits, little endian. */
 static void put16(uint8_t *out, int32_t v)
 {
     const uint16_t u = (uint16_t)v;
@@ -15,32 +25,34 @@ static void put16(uint8_t *out, int32_t v)
     out[1] = (uint8_t)(u >> 8);
 }
 
+/** @brief Load a signed 16-bit number. */
 static int32_t get16(const uint8_t *in)
 {
     return (int16_t)(uint16_t)(in[0] | ((uint16_t)in[1] << 8));
 }
 
 /* Positions travel as Q6 (+-512 px), velocities as Q8 (+-128 px/tick). */
-#define POS_TO_WIRE(q8)   ((q8) / 4)
-#define POS_FROM_WIRE(q6) ((q6) * 4)
+#define POS_TO_WIRE(q8)   ((q8) / 4) /**< Q8 to Q6. */
+#define POS_FROM_WIRE(q6) ((q6) * 4) /**< Q6 to Q8. */
 
 size_t proto_encode(const packet_t *pkt, uint8_t *out)
 {
     size_t len = LEN_HEADER;
-    out[0] = pkt->type;
+    out[0] = (uint8_t)pkt->type;
     put16(&out[1], pkt->seq);
     switch (pkt->type)
     {
     case PKT_LOBBY:
-        out[3] = pkt->answer;
+        out[3] = (uint8_t)pkt->answer;
         len = LEN_LOBBY_MIN;
         for (size_t i = 0u; (i < (PROTO_NAME_LEN - 1u)) && (pkt->name[i] != '\0'); i++)
         {
-            out[len++] = (uint8_t)pkt->name[i];
+            out[len] = (uint8_t)pkt->name[i];
+            len++;
         }
         break;
     case PKT_STATE:
-        out[3] = pkt->state.phase;
+        out[3] = (uint8_t)pkt->state.phase;
         out[4] = pkt->state.timer;
         put16(&out[5], POS_TO_WIRE(pkt->state.ball_x));
         put16(&out[7], POS_TO_WIRE(pkt->state.ball_y));
@@ -63,14 +75,21 @@ size_t proto_encode(const packet_t *pkt, uint8_t *out)
     return len;
 }
 
+/** @brief Whether lo <= v <= hi. */
 static bool in_range(int32_t v, int32_t lo, int32_t hi)
 {
     return (v >= lo) && (v <= hi);
 }
 
+/** @brief Decode PKT_STATE; false if a value is impossible. */
 static bool decode_state(const uint8_t *in, pong_t *s)
 {
-    s->phase = in[3];
+    static const pong_phase_t phases[] = {PHASE_SERVE, PHASE_PLAY, PHASE_OVER};
+    if (in[3] >= (sizeof(phases) / sizeof(phases[0])))
+    {
+        return false;
+    }
+    s->phase = phases[in[3]];
     s->timer = in[4];
     s->ball_x = POS_FROM_WIRE(get16(&in[5]));
     s->ball_y = POS_FROM_WIRE(get16(&in[7]));
@@ -79,7 +98,7 @@ static bool decode_state(const uint8_t *in, pong_t *s)
     s->paddle[0] = POS_FROM_WIRE(get16(&in[13]));
     s->score[0] = in[15];
     s->score[1] = in[16];
-    return (s->phase <= (uint8_t)PHASE_OVER) && in_range(s->ball_x, 0, Q8(FIELD_W)) &&
+    return in_range(s->ball_x, 0, Q8(FIELD_W)) &&
            in_range(s->ball_y, -Q8(BALL_SIZE), Q8(FIELD_H + BALL_SIZE)) &&
            in_range(s->vx, -SPEED_MAX, SPEED_MAX) && in_range(s->vy, -SPEED_MAX, SPEED_MAX) &&
            in_range(s->paddle[0], Q8(PADDLE_MIN_X), Q8(PADDLE_MAX_X)) &&
@@ -92,40 +111,44 @@ bool proto_decode(const uint8_t *data, size_t len, packet_t *pkt)
     {
         return false;
     }
-    memset(pkt, 0, sizeof(*pkt));
-    pkt->type = data[0];
+    static const answer_t answers[] = {ANSWER_NONE, ANSWER_YES, ANSWER_NO};
+    (void)memset(pkt, 0, sizeof(*pkt));
     pkt->seq = (uint16_t)get16(&data[1]);
-    switch (pkt->type)
+    switch (data[0])
     {
-    case PKT_LOBBY:
+    case (uint8_t)PKT_LOBBY:
         if ((len < LEN_LOBBY_MIN) || ((len - LEN_LOBBY_MIN) >= PROTO_NAME_LEN) ||
-            (data[3] > (uint8_t)ANSWER_NO))
+            (data[3] >= (sizeof(answers) / sizeof(answers[0]))))
         {
             return false;
         }
-        pkt->answer = data[3];
+        pkt->type = PKT_LOBBY;
+        pkt->answer = answers[data[3]];
         for (size_t i = LEN_LOBBY_MIN; i < len; i++)
         {
             const uint8_t c = data[i];
             pkt->name[i - LEN_LOBBY_MIN] = ((c >= 0x20u) && (c < 0x7Fu)) ? (char)c : '?';
         }
         return true;
-    case PKT_STATE:
+    case (uint8_t)PKT_STATE:
         if (len != LEN_STATE)
         {
             return false;
         }
+        pkt->type = PKT_STATE;
         pkt->pause = data[17];
         return decode_state(data, &pkt->state);
-    case PKT_INPUT:
+    case (uint8_t)PKT_INPUT:
         if (len != LEN_INPUT)
         {
             return false;
         }
+        pkt->type = PKT_INPUT;
         pkt->paddle = POS_FROM_WIRE(get16(&data[3]));
         pkt->pause = data[5];
         return in_range(pkt->paddle, Q8(PADDLE_MIN_X), Q8(PADDLE_MAX_X));
-    case PKT_BYE:
+    case (uint8_t)PKT_BYE:
+        pkt->type = PKT_BYE;
         return len == LEN_HEADER;
     default:
         return false;

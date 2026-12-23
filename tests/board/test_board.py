@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 RadianceX
+# SPDX-License-Identifier: 0BSD
 """Hardware test: drives a flashed board over its UART and checks every screen, single player and
 co-op against simulated opponents. Screenshots go to the directory given as the first argument.
 

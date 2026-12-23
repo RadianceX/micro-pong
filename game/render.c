@@ -1,10 +1,20 @@
-/** @file @brief Drawing. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief Drawing.
+ */
 #include "render.h"
 
 #include <stdio.h>
 #include <string.h>
 
 #include "font.h"
+#include "timing.h"
 
 const uint8_t render_palette[COL_COUNT][3] = {
     [COL_BG] = {8, 12, 24},        [COL_DIM] = {40, 52, 84},      [COL_GRAY] = {136, 148, 172},
@@ -13,19 +23,22 @@ const uint8_t render_palette[COL_COUNT][3] = {
     [COL_THEM] = {248, 140, 72},
 };
 
-static void fill(uint8_t *f, int x, int y, int w, int h, uint8_t c)
+/** @brief Filled rectangle, clipped to the screen. */
+static void fill(uint8_t *f, int x, int y, int w, int h, color_t c)
 {
     const int x0 = (x < 0) ? 0 : x;
     const int y0 = (y < 0) ? 0 : y;
     const int x1 = ((x + w) > SCREEN_W) ? SCREEN_W : (x + w);
     const int y1 = ((y + h) > SCREEN_H) ? SCREEN_H : (y + h);
-    for (int row = y0; (row < y1) && (x0 < x1); row++)
+    const int width = x1 - x0;
+    for (int row = y0; (row < y1) && (width > 0); row++)
     {
-        memset(&f[(row * SCREEN_W) + x0], c, (size_t)(x1 - x0));
+        (void)memset(&f[(row * SCREEN_W) + x0], (int)c, (size_t)width);
     }
 }
 
-static void frame_box(uint8_t *f, int x, int y, int w, int h, uint8_t c)
+/** @brief Outline, 2 pixels thick. */
+static void frame_box(uint8_t *f, int x, int y, int w, int h, color_t c)
 {
     fill(f, x, y, w, 2, c);
     fill(f, x, y + h - 2, w, 2, c);
@@ -33,43 +46,51 @@ static void frame_box(uint8_t *f, int x, int y, int w, int h, uint8_t c)
     fill(f, x + w - 2, y, 2, h, c);
 }
 
+/** @brief Width of a text in pixels. */
 static int text_width(const char *s, int scale)
 {
     return ((int)strlen(s) * 6 * scale) - scale;
 }
 
-static void text(uint8_t *f, int x, int y, const char *s, int scale, uint8_t c)
+/** @brief Text with its top left corner at x, y. */
+static void text(uint8_t *f, int x, int y, const char *s, int scale, color_t c)
 {
-    for (; *s != '\0'; s++, x += 6 * scale)
+    int left = x;
+    for (size_t i = 0u; s[i] != '\0'; i++)
     {
-        char ch = *s;
-        if ((ch >= 'a') && (ch <= 'z'))
+        uint32_t code = (uint32_t)s[i];
+        if ((code >= (uint32_t)'a') && (code <= (uint32_t)'z'))
         {
-            ch = (char)(ch - 'a' + 'A');
+            code -= 0x20u; /* to upper case */
         }
-        if ((ch < ' ') || (ch > '_'))
+        if ((code < FONT_FIRST) || (code >= (FONT_FIRST + FONT_GLYPHS)))
         {
-            ch = '?';
+            code = (uint32_t)'?';
         }
-        const uint8_t *glyph = font_5x7[ch - ' '];
-        for (int col = 0; col < 5; col++)
+        const uint8_t *glyph = font_5x7[code - FONT_FIRST];
+        for (int col = 0; col < FONT_COLUMNS; col++)
         {
-            for (int row = 0; row < 7; row++)
+            uint32_t bits = glyph[col];
+            for (int row = 0; row < FONT_ROWS; row++)
             {
-                if ((glyph[col] & (1u << row)) != 0u)
+                if ((bits & 1u) != 0u)
                 {
-                    fill(f, x + (col * scale), y + (row * scale), scale, scale, c);
+                    fill(f, left + (col * scale), y + (row * scale), scale, scale, c);
                 }
+                bits >>= 1u;
             }
         }
+        left += 6 * scale;
     }
 }
 
-static void centered(uint8_t *f, int y, const char *s, int scale, uint8_t c)
+/** @brief Text in the middle of the screen. */
+static void centered(uint8_t *f, int y, const char *s, int scale, color_t c)
 {
     text(f, (SCREEN_W - text_width(s, scale)) / 2, y, s, scale, c);
 }
 
+/** @brief The message to the player, if there is one. */
 static void draw_notice(const app_t *a, uint8_t *f, int y)
 {
     if (a->notice[0] != '\0')
@@ -79,6 +100,7 @@ static void draw_notice(const app_t *a, uint8_t *f, int y)
     }
 }
 
+/** @brief Main menu. */
 static void draw_menu(const app_t *a, uint8_t *f)
 {
     static const char *const items[MENU_ITEMS] = {"SINGLE PLAYER", "CO-OP"};
@@ -105,6 +127,7 @@ static void draw_menu(const app_t *a, uint8_t *f)
     centered(f, 226, "SLIDER ENDS: UP/DOWN   BTN0: SELECT", 1, COL_GRAY);
 }
 
+/** @brief Four bars. */
 static void draw_signal(uint8_t *f, int x, int y, int rssi)
 {
     static const int8_t steps[4] = {-90, -78, -66, -54};
@@ -115,6 +138,7 @@ static void draw_signal(uint8_t *f, int x, int y, int rssi)
     }
 }
 
+/** @brief List of opponents. */
 static void draw_pairing(const app_t *a, uint8_t *f)
 {
     char line[40];
@@ -159,12 +183,13 @@ static void draw_pairing(const app_t *a, uint8_t *f)
     centered(f, 226, "SLIDER: UP/DOWN   BTN0: INVITE   BTN1: BACK", 1, COL_GRAY);
 }
 
+/** @brief "Play together?" */
 static void draw_confirm(const app_t *a, uint8_t *f)
 {
     char line[40];
     const bool connecting = a->conn == CONN_PICKING;
     frame_box(f, 16, 24, 288, 184, COL_ACCENT);
-    centered(f, 44, a->initiator || connecting ? "PLAY AGAINST" : "INVITATION FROM", 2, COL_GRAY);
+    centered(f, 44, (a->initiator || connecting) ? "PLAY AGAINST" : "INVITATION FROM", 2, COL_GRAY);
     centered(f, 70, a->opponent.name, 3, COL_WHITE);
 
     if (a->my_answer == ANSWER_YES)
@@ -212,6 +237,7 @@ static int view(const app_t *a, int32_t q8, int size)
     return (a->side == 0u) ? px : (size - px);
 }
 
+/** @brief Pause menu on top of the match. */
 static void draw_pause(const app_t *a, uint8_t *f)
 {
     static const char *const options[2] = {"RESUME", "EXIT"};
@@ -238,6 +264,7 @@ static void draw_pause(const app_t *a, uint8_t *f)
     centered(f, 176, "BTN0: SELECT  BTN1: RESUME", 1, COL_GRAY);
 }
 
+/** @brief Match, final score, and what lies on top of them. */
 static void draw_match(const app_t *a, uint8_t *f)
 {
     const pong_t *p = &a->pong;
@@ -280,21 +307,22 @@ static void draw_match(const app_t *a, uint8_t *f)
     }
     if (app_reconnecting(a))
     {
-        const int32_t left = (int32_t)(a->rejoin_deadline - a->now);
+        const uint32_t left =
+            time_reached(a->now, a->rejoin_deadline) ? 0u : (a->rejoin_deadline - a->now);
         fill(f, 50, 66, 220, 108, COL_BG);
         frame_box(f, 50, 66, 220, 108, COL_WARN);
         centered(f, 80, "RECONNECTING", 2, COL_WARN);
-        (void)snprintf(line, sizeof(line), "%d", (int)((left > 0) ? ((left + 999) / 1000) : 0));
+        (void)snprintf(line, sizeof(line), "%u", (unsigned)((left + 999u) / 1000u));
         centered(f, 110, line, 3, COL_WHITE);
         centered(f, 156, "BTN1: EXIT", 1, COL_GRAY);
         return;
     }
-    if ((int32_t)(a->resume_at - a->now) > 0)
+    if (!time_reached(a->now, a->resume_at))
     {
         centered(f, 90, "GET READY", 2, COL_WHITE);
     }
 
-    if ((p->phase == PHASE_SERVE) && ((p->score[0] + p->score[1]) == 0))
+    if ((p->phase == PHASE_SERVE) && (p->score[0] == 0u) && (p->score[1] == 0u))
     {
         (void)snprintf(line, sizeof(line), "%s", a->coop ? a->opponent.name : "COMPUTER");
         centered(f, 26, line, 2, COL_THEM);
@@ -307,7 +335,7 @@ static void draw_match(const app_t *a, uint8_t *f)
 
 void render_app(const app_t *a, uint8_t *frame)
 {
-    memset(frame, COL_BG, (size_t)SCREEN_W * SCREEN_H);
+    (void)memset(frame, (int)COL_BG, FRAME_SIZE);
     switch (a->screen)
     {
     case SCR_MENU:

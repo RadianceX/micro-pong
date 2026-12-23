@@ -168,3 +168,6 @@ __pycache__/
 # PC build output of the tests
 tests/unit/build/
 tests/board/build/
+
+# doxygen output
+docs/html/

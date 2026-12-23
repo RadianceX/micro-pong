@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 RadianceX
+# SPDX-License-Identifier: 0BSD
 """Talk to a running micro-pong board over the KitProg UART.
 
     board.py status                 print the STATUS lines

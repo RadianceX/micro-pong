@@ -1,16 +1,22 @@
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
 /**
  * @file
  * @brief KitProg UART debug channel (460800 baud). Commands are lines:
- *
+ * @verbatim
  *   BTN0, BTN1            press a button for one frame
  *   SLIDER <0..300>|OFF   put a finger on the slider / lift it
  *   AUTO 0|1              autopilot: the computer moves our paddle
  *   RADIO BT|SIM          choose the radio (main menu only)
  *   STATUS                print one STATUS line
  *   FRAME, PANEL          binary dump of the frame buffer / of the panel's own memory
+ * @endverbatim
  */
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "cyhal.h"
@@ -19,8 +25,10 @@
 #include "board.h"
 #include "render.h"
 
+/** @brief Requests since the last uart_poll(), and the levels. */
 static uart_request_t state = {.radio = -1};
 
+/** @brief Carry out one command line; false if it is unknown. */
 static bool execute(const char *cmd)
 {
     if (strcmp(cmd, "BTN0") == 0)
@@ -37,8 +45,14 @@ static bool execute(const char *cmd)
     }
     else if ((strncmp(cmd, "SLIDER ", 7u) == 0) && (cmd[7] >= '0') && (cmd[7] <= '9'))
     {
-        const int v = atoi(&cmd[7]);
-        state.slider = (uint16_t)((v > SLIDER_MAX) ? SLIDER_MAX : v);
+        const uint32_t max = (uint32_t)SLIDER_MAX;
+        uint32_t v = 0u;
+        for (size_t i = 7u; (cmd[i] >= '0') && (cmd[i] <= '9'); i++)
+        {
+            v = (v * 10u) + ((uint32_t)cmd[i] - (uint32_t)'0');
+            v = (v > max) ? max : v;
+        }
+        state.slider = (uint16_t)v;
         state.slider_on = true;
     }
     else if ((strcmp(cmd, "AUTO 0") == 0) || (strcmp(cmd, "AUTO 1") == 0))
@@ -82,20 +96,22 @@ void uart_poll(uart_request_t *req)
     while ((cyhal_uart_readable(&cy_retarget_io_uart_obj) != 0u) &&
            (CY_RSLT_SUCCESS == cyhal_uart_getc(&cy_retarget_io_uart_obj, &c, 1u)))
     {
-        if ((c == '\r') || (c == '\n'))
+        const char ch = (char)c;
+        if ((ch == '\r') || (ch == '\n'))
         {
             line[length] = '\0';
             if ((length != 0u) || overflow)
             {
                 const bool ok = !overflow && execute(line);
-                printf("%s %s\r\n", ok ? "OK" : "ERR", line);
+                (void)printf("%s %s\r\n", ok ? "OK" : "ERR", line);
             }
             length = 0u;
             overflow = false;
         }
         else if ((c >= 0x20u) && (c < 0x7Fu) && (length < (sizeof(line) - 1u)))
         {
-            line[length++] = (char)c;
+            line[length] = ch;
+            length++;
         }
         else
         {
@@ -112,36 +128,38 @@ void uart_poll(uart_request_t *req)
     state.readback = false;
 }
 
+/** @brief Send bytes, however many the UART takes at a time. */
 static void write_all(const uint8_t *data, size_t length)
 {
-    while (length > 0u)
+    size_t sent = 0u;
+    while (sent < length)
     {
-        size_t chunk = length;
-        if (CY_RSLT_SUCCESS != cyhal_uart_write(&cy_retarget_io_uart_obj, (void *)data, &chunk))
+        size_t chunk = length - sent;
+        if (CY_RSLT_SUCCESS !=
+            cyhal_uart_write(&cy_retarget_io_uart_obj, (void *)&data[sent], &chunk))
         {
             return;
         }
-        data += chunk;
-        length -= chunk;
+        sent += chunk;
     }
 }
 
 void uart_dump_frame(const uint8_t *frame)
 {
-    printf("FRAME %d %d %d\r\n", SCREEN_W, SCREEN_H, (int)COL_COUNT);
+    (void)printf("FRAME %d %d %d\r\n", SCREEN_W, SCREEN_H, (int)COL_COUNT);
     write_all(&render_palette[0][0], (size_t)COL_COUNT * 3u);
-    write_all(frame, (size_t)SCREEN_W * SCREEN_H);
-    printf("\r\nFRAME_END\r\n");
+    write_all(frame, FRAME_SIZE);
+    (void)printf("\r\nFRAME_END\r\n");
 }
 
 void uart_dump_panel(void)
 {
     static uint8_t rgb[SCREEN_W * 3];
-    printf("PANEL %d %d\r\n", SCREEN_W, SCREEN_H);
-    for (uint16_t row = 0u; row < SCREEN_H; row++)
+    (void)printf("PANEL %d %d\r\n", SCREEN_W, SCREEN_H);
+    for (uint16_t row = 0u; row < (uint16_t)SCREEN_H; row++)
     {
         display_read_row(row, rgb);
         write_all(rgb, sizeof(rgb));
     }
-    printf("\r\nPANEL_END\r\n");
+    (void)printf("\r\nPANEL_END\r\n");
 }

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 RadianceX
+# SPDX-License-Identifier: 0BSD
 """The PC as the second player over real Bluetooth LE (BlueZ, Linux).
 
     pc_peer.py wait     advertise as PONG-PC and wait for the board to pick us (PC: GATT server)

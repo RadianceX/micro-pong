@@ -1,23 +1,31 @@
-/** @file @brief Simulated radio channel. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief Simulated radio channel.
+ */
 #include "fake_link.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#define ADV_PERIOD_MS   (100u)
-#define DIAL_TIME_MS    (150u)
-#define PEER_EVENT_ROOM (AIR_EVENTS / 2) /* advertisements never crowd out packets */
+#include "timing.h"
 
-static bool reached(uint32_t now, uint32_t when)
-{
-    return (int32_t)(now - when) >= 0;
-}
+#define ADV_PERIOD_MS   (100u)            /**< Between advertisements. */
+#define DIAL_TIME_MS    (150u)            /**< Until a connection is made. */
+#define PEER_EVENT_ROOM (AIR_EVENTS / 2u) /**< Advertisements never crowd out packets. */
 
+/** @brief Random number below a limit; 0 if the limit is 0. */
 static uint32_t air_random(air_t *air, uint32_t below)
 {
     return (below == 0u) ? 0u : (rng_next(&air->rng) % below);
 }
 
+/** @brief Queue an event for a device. */
 static void push(air_node_t *node, const link_event_t *ev)
 {
     if (node->count == AIR_EVENTS)
@@ -29,11 +37,7 @@ static void push(air_node_t *node, const link_event_t *ev)
     node->count++;
 }
 
-static int8_t index_of(const air_node_t *node)
-{
-    return (int8_t)(node - node->air->nodes);
-}
-
+/** @brief End a connection. The other side always learns of it, this one if wanted. */
 static void hang_up(air_t *air, int8_t index, bool tell_self)
 {
     air_node_t *node = &air->nodes[index];
@@ -60,22 +64,26 @@ static void hang_up(air_t *air, int8_t index, bool tell_self)
 
 /* ---- Link contract ---------------------------------------------------------------------- */
 
+/** @brief link_ops_t.status */
 static link_status_t fake_status(void *ctx)
 {
     (void)ctx;
     return LINK_READY;
 }
 
+/** @brief link_ops_t.self */
 static void fake_self(void *ctx, link_peer_t *out)
 {
     *out = ((air_node_t *)ctx)->self;
 }
 
+/** @brief link_ops_t.discover */
 static void fake_discover(void *ctx, bool on)
 {
     ((air_node_t *)ctx)->discovering = on;
 }
 
+/** @brief link_ops_t.connect */
 static void fake_connect(void *ctx, const uint8_t addr[6], uint32_t timeout_ms)
 {
     air_node_t *node = ctx;
@@ -90,7 +98,7 @@ static void fake_connect(void *ctx, const uint8_t addr[6], uint32_t timeout_ms)
     }
     node->dial_ready = air->now + DIAL_TIME_MS;
     node->dial_deadline = air->now + timeout_ms;
-    if ((node->dialing < 0) || (node->dialing == index_of(node)) || (node->peer >= 0))
+    if ((node->dialing < 0) || (node->dialing == node->index) || (node->peer >= 0))
     {
         const link_event_t ev = {.type = LINK_EV_CONNECT_FAILED};
         node->dialing = -1;
@@ -98,13 +106,15 @@ static void fake_connect(void *ctx, const uint8_t addr[6], uint32_t timeout_ms)
     }
 }
 
+/** @brief link_ops_t.disconnect */
 static void fake_disconnect(void *ctx)
 {
     air_node_t *node = ctx;
     node->dialing = -1;
-    hang_up(node->air, index_of(node), false);
+    hang_up(node->air, node->index, false);
 }
 
+/** @brief link_ops_t.send */
 static bool fake_send(void *ctx, const uint8_t *data, size_t len)
 {
     air_node_t *node = ctx;
@@ -125,17 +135,18 @@ static bool fake_send(void *ctx, const uint8_t *data, size_t len)
         if (!pkt->used)
         {
             pkt->used = true;
-            pkt->from = index_of(node);
+            pkt->from = node->index;
             pkt->to = node->peer;
             pkt->due = air->now + air->latency_ms + air_random(air, air->jitter_ms + 1u);
             pkt->len = (uint8_t)len;
-            memcpy(pkt->data, data, len);
+            (void)memcpy(pkt->data, data, len);
             return true;
         }
     }
     return false; /* congested */
 }
 
+/** @brief link_ops_t.poll */
 static bool fake_poll(void *ctx, link_event_t *ev)
 {
     air_node_t *node = ctx;
@@ -149,22 +160,11 @@ static bool fake_poll(void *ctx, link_event_t *ev)
     return true;
 }
 
-static const link_ops_t fake_ops = {
-    .label = "SIMULATED",
-    .status = fake_status,
-    .self = fake_self,
-    .discover = fake_discover,
-    .connect = fake_connect,
-    .disconnect = fake_disconnect,
-    .send = fake_send,
-    .poll = fake_poll,
-};
-
 /* ---- The channel ------------------------------------------------------------------------ */
 
 void air_init(air_t *air, uint32_t seed, uint32_t now)
 {
-    memset(air, 0, sizeof(*air));
+    (void)memset(air, 0, sizeof(*air));
     air->rng = (seed != 0u) ? seed : 1u;
     air->now = now;
     air->latency_ms = 15u;
@@ -173,9 +173,22 @@ void air_init(air_t *air, uint32_t seed, uint32_t now)
 
 link_t air_add(air_t *air, uint8_t id, const char *name, int8_t signal)
 {
-    air_node_t *node = &air->nodes[air->node_count++];
-    memset(node, 0, sizeof(*node));
+    static const link_ops_t ops = {
+        .label = "SIMULATED",
+        .status = fake_status,
+        .self = fake_self,
+        .discover = fake_discover,
+        .connect = fake_connect,
+        .disconnect = fake_disconnect,
+        .send = fake_send,
+        .poll = fake_poll,
+    };
+    const uint8_t index = air->node_count;
+    air_node_t *node = &air->nodes[index];
+    air->node_count++;
+    (void)memset(node, 0, sizeof(*node));
     node->air = air;
+    node->index = (int8_t)index;
     node->self.addr[0] = 0xFAu;
     node->self.addr[5] = id;
     node->self.version = PROTO_VERSION;
@@ -184,13 +197,14 @@ link_t air_add(air_t *air, uint8_t id, const char *name, int8_t signal)
     node->dialing = -1;
     node->peer = -1;
     node->next_adv = air->now;
-    return (link_t){.ops = &fake_ops, .ctx = node};
+    return (link_t){.ops = &ops, .ctx = node};
 }
 
+/** @brief Let everybody who listens hear this device. */
 static void advertise(air_t *air, uint8_t from)
 {
     air_node_t *node = &air->nodes[from];
-    if (!node->discovering || (node->dialing >= 0) || !reached(air->now, node->next_adv))
+    if (!node->discovering || (node->dialing >= 0) || !time_reached(air->now, node->next_adv))
     {
         return;
     }
@@ -207,6 +221,7 @@ static void advertise(air_t *air, uint8_t from)
     }
 }
 
+/** @brief Make a requested connection, or let it fail. */
 static void dial(air_t *air, uint8_t from)
 {
     air_node_t *node = &air->nodes[from];
@@ -217,7 +232,7 @@ static void dial(air_t *air, uint8_t from)
     air_node_t *to = &air->nodes[node->dialing];
     const bool answers = to->discovering && (to->dialing < 0) && (to->peer < 0) &&
                          !to->unreachable && !air->blackout;
-    if (answers && reached(air->now, node->dial_ready))
+    if (answers && time_reached(air->now, node->dial_ready))
     {
         link_event_t ev = {.type = LINK_EV_CONNECTED, .initiator = true, .peer = to->self};
         node->peer = node->dialing;
@@ -231,7 +246,7 @@ static void dial(air_t *air, uint8_t from)
         ev.peer.name[0] = '\0'; /* a real radio only knows the address here */
         push(to, &ev);
     }
-    else if (reached(air->now, node->dial_deadline))
+    else if (time_reached(air->now, node->dial_deadline))
     {
         const link_event_t ev = {.type = LINK_EV_CONNECT_FAILED};
         node->dialing = -1;
@@ -258,8 +273,8 @@ void air_tick(air_t *air, uint32_t now)
         for (int i = 0; i < AIR_PACKETS; i++)
         {
             air_packet_t *pkt = &air->packets[i];
-            if (pkt->used && reached(now, pkt->due) &&
-                ((next == NULL) || !reached(pkt->due, next->due)))
+            if (pkt->used && time_reached(now, pkt->due) &&
+                ((next == NULL) || !time_reached(pkt->due, next->due)))
             {
                 next = pkt;
             }
@@ -269,7 +284,7 @@ void air_tick(air_t *air, uint32_t now)
             break;
         }
         link_event_t ev = {.type = LINK_EV_PACKET, .len = next->len};
-        memcpy(ev.data, next->data, next->len);
+        (void)memcpy(ev.data, next->data, next->len);
         push(&air->nodes[next->to], &ev);
         next->used = false;
     }

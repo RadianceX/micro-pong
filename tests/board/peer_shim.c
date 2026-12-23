@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
 /**
  * @file
  * @brief The complete game as a shared library, so that a PC can be the second player over real

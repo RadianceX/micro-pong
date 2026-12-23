@@ -1,12 +1,25 @@
-/** @file @brief Pong rules and physics. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief Pong rules and physics.
+ */
 #include "pong.h"
 
 #include <string.h>
 
-#define BALL_HALF    Q8(BALL_SIZE / 2)
+/** @brief Ball centre to its edge. */
+#define BALL_HALF Q8(BALL_SIZE / 2)
+/** @brief Ball centre y when it touches the bottom paddle. */
 #define BOTTOM_PLANE (Q8(FIELD_H - PADDLE_INSET - PADDLE_H) - BALL_HALF)
-#define TOP_PLANE    (Q8(PADDLE_INSET + PADDLE_H) + BALL_HALF)
-#define REACH        (Q8(PADDLE_W / 2) + BALL_HALF) /* paddle centre to ball centre at a graze */
+/** @brief Ball centre y when it touches the top paddle. */
+#define TOP_PLANE (Q8(PADDLE_INSET + PADDLE_H) + BALL_HALF)
+/** @brief Paddle centre to ball centre at a graze. */
+#define REACH (Q8(PADDLE_W / 2) + BALL_HALF)
 
 uint32_t rng_next(uint32_t *state)
 {
@@ -18,30 +31,35 @@ uint32_t rng_next(uint32_t *state)
     return x;
 }
 
+/** @brief Limit a value to lo..hi. */
 static int32_t clamp32(int32_t v, int32_t lo, int32_t hi)
 {
     return (v < lo) ? lo : ((v > hi) ? hi : v);
 }
 
+/** @brief Absolute value. */
 static int32_t abs32(int32_t v)
 {
     return (v < 0) ? -v : v;
 }
 
+/** @brief Square root, rounded down; 0 for negative values. */
 static int32_t isqrt32(int32_t v)
 {
-    int32_t r = 0;
-    for (int32_t bit = 1 << 15; bit != 0; bit >>= 1)
+    const uint32_t square = (v > 0) ? (uint32_t)v : 0u;
+    uint32_t r = 0u;
+    for (uint32_t bit = 0x8000u; bit != 0u; bit >>= 1u)
     {
-        const int32_t t = r + bit;
-        if ((int64_t)t * t <= v)
+        const uint32_t t = r + bit;
+        if ((t * t) <= square)
         {
             r = t;
         }
     }
-    return r;
+    return (int32_t)r;
 }
 
+/** @brief Put the ball in the middle and wait for the serve. */
 static void place_ball(pong_t *p, uint8_t ticks)
 {
     p->ball_x = Q8(FIELD_W / 2);
@@ -54,7 +72,7 @@ static void place_ball(pong_t *p, uint8_t ticks)
 
 void pong_init(pong_t *p, uint32_t seed)
 {
-    memset(p, 0, sizeof(*p));
+    (void)memset(p, 0, sizeof(*p));
     p->rng = (seed != 0u) ? seed : 1u;
     for (int side = 0; side < 2; side++)
     {
@@ -79,10 +97,12 @@ int pong_winner(const pong_t *p)
     return (p->score[0] > p->score[1]) ? 0 : 1;
 }
 
+/** @brief Start the ball towards serve_to. */
 static void serve(pong_t *p)
 {
     /* Sideways speed in +-1.5 px/tick, so a serve is never straight at a resting paddle twice. */
-    p->vx = (int32_t)(rng_next(&p->rng) % 769u) - 384;
+    const uint32_t sideways = rng_next(&p->rng) % 769u;
+    p->vx = (int32_t)sideways - 384;
     p->vy = isqrt32((SPEED_START * SPEED_START) - (p->vx * p->vx));
     if (p->serve_to == 1u)
     {
@@ -91,6 +111,7 @@ static void serve(pong_t *p)
     p->phase = PHASE_PLAY;
 }
 
+/** @brief Reflect the ball at the left and right wall. */
 static void bounce_walls(pong_t *p)
 {
     const int32_t lo = BALL_HALF;
@@ -104,6 +125,10 @@ static void bounce_walls(pong_t *p)
     {
         p->ball_x = (2 * hi) - p->ball_x;
         p->vx = -abs32(p->vx);
+    }
+    else
+    {
+        /* Not at a wall. */
     }
 }
 
@@ -119,7 +144,8 @@ static void hit_paddle(pong_t *p, int side, int32_t old_x, int32_t old_y)
         return;
     }
 
-    const int32_t cross_x = old_x + (int32_t)(((int64_t)p->vx * (plane - old_y)) / p->vy);
+    const int32_t way = plane - old_y;
+    const int32_t cross_x = old_x + (int32_t)(((int64_t)p->vx * way) / p->vy);
     const int32_t offset = cross_x - p->paddle[side];
     if (abs32(offset) > REACH)
     {
@@ -139,10 +165,11 @@ static void hit_paddle(pong_t *p, int side, int32_t old_x, int32_t old_y)
     p->ball_x = cross_x;
 }
 
+/** @brief Count a point; the loser of the rally receives the next serve. */
 static void score_goal(pong_t *p, int scorer)
 {
     p->score[scorer]++;
-    p->serve_to = (uint8_t)(1 - scorer);
+    p->serve_to = (scorer == 0) ? 1u : 0u;
     place_ball(p, SERVE_TICKS);
     if (p->score[scorer] >= WIN_SCORE)
     {
@@ -167,6 +194,10 @@ void pong_step(pong_t *p, bool authoritative)
         else if (authoritative)
         {
             serve(p);
+        }
+        else
+        {
+            /* The host serves. */
         }
         return;
     }
@@ -198,5 +229,9 @@ void pong_step(pong_t *p, bool authoritative)
         {
             score_goal(p, 0);
         }
+    }
+    else
+    {
+        /* Still in the field. */
     }
 }

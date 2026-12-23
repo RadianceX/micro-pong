@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
 /* Screens and the co-op session: two complete apps on a simulated radio. */
 #include <string.h>
 
@@ -33,7 +39,9 @@ void setUp(void)
         ai_init(&pilot[i], (uint32_t)i + 9u, Q8(4), Q8(36));
     }
 }
-void tearDown(void) {}
+void tearDown(void)
+{
+}
 
 static void frames(int n)
 {
@@ -43,15 +51,33 @@ static void frames(int n)
         air_tick(&air, now);
         for (int i = 0; i < apps; i++)
         {
-            if (autopilot && (app[i].screen == SCR_GAME)) { bot_play(&app[i], &pilot[i], &in[i]); }
+            if (autopilot && (app[i].screen == SCR_GAME))
+            {
+                bot_play(&app[i], &pilot[i], &in[i]);
+            }
             app_tick(&app[i], &in[i], now);
         }
     }
 }
-static void ms(uint32_t t) { frames((int)(t / FRAME_MS) + 1); }
+static void ms(uint32_t t)
+{
+    frames((int)(t / FRAME_MS) + 1);
+}
 
-static void press0(int i) { in[i].btn0 = true; frames(2); in[i].btn0 = false; frames(2); }
-static void press1(int i) { in[i].btn1 = true; frames(2); in[i].btn1 = false; frames(2); }
+static void press0(int i)
+{
+    in[i].btn0 = true;
+    frames(2);
+    in[i].btn0 = false;
+    frames(2);
+}
+static void press1(int i)
+{
+    in[i].btn1 = true;
+    frames(2);
+    in[i].btn1 = false;
+    frames(2);
+}
 static void slide(int i, uint16_t pos)
 {
     in[i].slider_active = true;
@@ -60,15 +86,26 @@ static void slide(int i, uint16_t pos)
     in[i].slider_active = false;
     frames(3);
 }
-static void to_pairing(int i) { slide(i, 300u); press0(i); TEST_ASSERT_EQUAL(SCR_PAIRING, app[i].screen); }
+static void to_pairing(int i)
+{
+    slide(i, 300u);
+    press0(i);
+    TEST_ASSERT_EQUAL(SCR_PAIRING, app[i].screen);
+}
 static void select_peer(int i, const char *name)
 {
     for (int tries = 0; tries < 20; tries++)
     {
         TEST_ASSERT_GREATER_THAN(0, app[i].peer_count);
-        if (strcmp(app[i].peers[app[i].peer_sel].info.name, name) == 0) { return; }
+        if (strcmp(app[i].peers[app[i].peer_sel].info.name, name) == 0)
+        {
+            return;
+        }
         int row = 0;
-        while ((row < app[i].peer_count) && (strcmp(app[i].peers[row].info.name, name) != 0)) { row++; }
+        while ((row < app[i].peer_count) && (strcmp(app[i].peers[row].info.name, name) != 0))
+        {
+            row++;
+        }
         slide(i, (row > app[i].peer_sel) ? 300u : 0u);
     }
     TEST_FAIL_MESSAGE("peer not selectable");
@@ -115,7 +152,10 @@ static void test_single_player_starts_immediately_and_runs_to_the_end(void)
     TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
     TEST_ASSERT_FALSE(app[0].coop);
     autopilot = true;
-    for (int i = 0; (i < 60 * 60 * 20) && (app[0].pong.phase != PHASE_OVER); i++) { frames(1); }
+    for (int i = 0; (i < 60 * 60 * 20) && (app[0].pong.phase != PHASE_OVER); i++)
+    {
+        frames(1);
+    }
     autopilot = false;
     in[0].slider_active = false;
     TEST_ASSERT_EQUAL(PHASE_OVER, app[0].pong.phase);
@@ -363,7 +403,10 @@ static void run_full_match(uint8_t loss, uint16_t latency, uint16_t jitter)
     TEST_ASSERT_GREATER_THAN(30 * 60, f);
 }
 
-static void test_match_on_a_good_radio(void) { run_full_match(0u, 10u, 0u); }
+static void test_match_on_a_good_radio(void)
+{
+    run_full_match(0u, 10u, 0u);
+}
 static void test_match_with_loss_and_reordering(void)
 {
     run_full_match(20u, 15u, 60u);
@@ -489,7 +532,10 @@ static void test_silent_radio_times_out_on_both_sides(void)
     ms(3000);
     air.blackout = true;
     ms(STALL_MS + REJOIN_MS - 500u);
-    for (int i = 0; i < 2; i++) { TEST_ASSERT_TRUE(app_reconnecting(&app[i])); }
+    for (int i = 0; i < 2; i++)
+    {
+        TEST_ASSERT_TRUE(app_reconnecting(&app[i]));
+    }
     ms(1000);
     for (int i = 0; i < 2; i++)
     {
@@ -563,7 +609,12 @@ static void test_reported_link_loss_is_redialed_at_once(void)
         }
         frames(1);
         both_reconnecting(true);
-        if (who == 1) { air.nodes[1].unreachable = true; ms(5000); both_reconnecting(true); }
+        if (who == 1)
+        {
+            air.nodes[1].unreachable = true;
+            ms(5000);
+            both_reconnecting(true);
+        }
         air.nodes[1].unreachable = false;
         ms(1000);
         both_reconnecting(false);
@@ -681,7 +732,13 @@ static void world_ms(uint32_t t)
         app_tick(&me, &mine, now);
     }
 }
-static void world_press0(void) { mine.btn0 = true; world_ms(40); mine.btn0 = false; world_ms(40); }
+static void world_press0(void)
+{
+    mine.btn0 = true;
+    world_ms(40);
+    mine.btn0 = false;
+    world_ms(40);
+}
 static void world_start(void)
 {
     memset(&mine, 0, sizeof(mine));

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 RadianceX
+# SPDX-License-Identifier: 0BSD
 """Real Bluetooth test: the board against this PC (pc_peer.py) in both directions, plus pause, refusal
 and link loss. Needs a flashed board on the UART, a BlueZ adapter and no other board nearby.
 Arguments: names of the scenarios to run (default: all)."""

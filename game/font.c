@@ -1,7 +1,16 @@
-/** @file @brief 5x7 font. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief 5x7 font.
+ */
 #include "font.h"
 
-const uint8_t font_5x7[64][5] = {
+const uint8_t font_5x7[FONT_GLYPHS][FONT_COLUMNS] = {
     {0x00, 0x00, 0x00, 0x00, 0x00}, /*   */
     {0x00, 0x00, 0x5F, 0x00, 0x00}, /* ! */
     {0x00, 0x07, 0x00, 0x07, 0x00}, /* " */

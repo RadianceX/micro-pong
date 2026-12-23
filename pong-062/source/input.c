@@ -1,4 +1,13 @@
-/** @file @brief CapSense buttons and slider, and the SW2 push button. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief CapSense buttons and slider, and the SW2 push button.
+ */
 #include <string.h>
 
 #include "cybsp.h"
@@ -7,16 +16,18 @@
 
 #include "board.h"
 
-#define CAPSENSE_INTR_PRIORITY (7u)
+#define CAPSENSE_INTR_PRIORITY (7u) /**< Lowest. */
 
-static volatile bool scan_complete;
-static uint32_t scans;
+static volatile bool scan_complete; /**< Set by the interrupt. */
+static uint32_t scans;              /**< Completed scans. */
 
+/** @brief CapSense hardware interrupt. */
 static void capsense_isr(void)
 {
     Cy_CapSense_InterruptHandler(CYBSP_CSD_HW, &cy_capsense_context);
 }
 
+/** @brief All sensors were measured. */
 static void end_of_scan(cy_stc_capsense_active_scan_sns_t *active_scan)
 {
     (void)active_scan;

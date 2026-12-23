@@ -1,0 +1,18 @@
+# API documentation of our own code: `make -C tests/static doxygen` checks it, and leaves HTML in
+# docs/html (not in git). Everything undocumented is an error.
+PROJECT_NAME           = micro-pong
+PROJECT_BRIEF          = "Ping-pong for the PSoC 6 with CapSense, a TFT and Bluetooth co-op"
+INPUT                  = ../game ../pong-062/source
+FILE_PATTERNS          = *.c *.h
+EXCLUDE                = ../pong-062/source/FreeRTOSConfig.h
+FULL_PATH_NAMES        = NO
+OPTIMIZE_OUTPUT_FOR_C  = YES
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+QUIET                  = YES
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO

@@ -1,11 +1,22 @@
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
 #include "ai.h"
 #include "pong.h"
 #include "unity.h"
 
 static pong_t p;
 
-void setUp(void) { pong_init(&p, 42u); }
-void tearDown(void) {}
+void setUp(void)
+{
+    pong_init(&p, 42u);
+}
+void tearDown(void)
+{
+}
 
 static void play(int32_t x, int32_t y, int32_t vx, int32_t vy)
 {
@@ -19,7 +30,10 @@ static void play(int32_t x, int32_t y, int32_t vx, int32_t vy)
 static void test_serve_waits_then_launches_towards_receiver(void)
 {
     p.serve_to = 0u;
-    for (int i = 0; i < OPENING_TICKS; i++) { pong_step(&p, true); }
+    for (int i = 0; i < OPENING_TICKS; i++)
+    {
+        pong_step(&p, true);
+    }
     TEST_ASSERT_EQUAL(PHASE_SERVE, p.phase);
     pong_step(&p, true);
     TEST_ASSERT_EQUAL(PHASE_PLAY, p.phase);
@@ -40,13 +54,20 @@ static void test_walls_reflect(void)
 static void test_paddles_return_ball_and_speed_up(void)
 {
     play(p.paddle[0] + Q8(10), Q8(220), 0, Q8(4));
-    for (int i = 0; i < 3; i++) { pong_step(&p, true); }
+    for (int i = 0; i < 3; i++)
+    {
+        pong_step(&p, true);
+    }
     TEST_ASSERT_LESS_THAN(0, p.vy);
     TEST_ASSERT_GREATER_THAN(0, p.vx); /* right of centre goes right */
-    TEST_ASSERT_GREATER_THAN((int64_t)Q8(4) * Q8(4), ((int64_t)p.vx * p.vx) + ((int64_t)p.vy * p.vy));
+    TEST_ASSERT_GREATER_THAN((int64_t)Q8(4) * Q8(4),
+                             ((int64_t)p.vx * p.vx) + ((int64_t)p.vy * p.vy));
 
     play(p.paddle[1] - Q8(10), Q8(20), 0, -Q8(4));
-    for (int i = 0; i < 3; i++) { pong_step(&p, true); }
+    for (int i = 0; i < 3; i++)
+    {
+        pong_step(&p, true);
+    }
     TEST_ASSERT_GREATER_THAN(0, p.vy);
     TEST_ASSERT_LESS_THAN(0, p.vx);
 }
@@ -56,7 +77,10 @@ static void test_fast_ball_does_not_tunnel(void)
     for (int start = 200; start < 222; start++)
     {
         play(p.paddle[0], Q8(start), 0, SPEED_MAX);
-        for (int i = 0; i < 6; i++) { pong_step(&p, true); }
+        for (int i = 0; i < 6; i++)
+        {
+            pong_step(&p, true);
+        }
         TEST_ASSERT_LESS_THAN(0, p.vy);
     }
 }
@@ -75,7 +99,10 @@ static void test_speed_is_capped(void)
 static void test_miss_scores_and_serves_to_loser(void)
 {
     play(Q8(20), Q8(225), 0, Q8(5));
-    for (int i = 0; (i < 10) && (p.phase == PHASE_PLAY); i++) { pong_step(&p, true); }
+    for (int i = 0; (i < 10) && (p.phase == PHASE_PLAY); i++)
+    {
+        pong_step(&p, true);
+    }
     TEST_ASSERT_EQUAL(1, p.score[1]);
     TEST_ASSERT_EQUAL(0, p.score[0]);
     TEST_ASSERT_EQUAL(PHASE_SERVE, p.phase);
@@ -87,7 +114,10 @@ static void test_win_ends_match(void)
     TEST_ASSERT_EQUAL(-1, pong_winner(&p));
     p.score[0] = WIN_SCORE - 1;
     play(Q8(20), Q8(15), 0, -Q8(5));
-    for (int i = 0; i < 10; i++) { pong_step(&p, true); }
+    for (int i = 0; i < 10; i++)
+    {
+        pong_step(&p, true);
+    }
     TEST_ASSERT_EQUAL(PHASE_OVER, p.phase);
     TEST_ASSERT_EQUAL(0, pong_winner(&p));
     const pong_t frozen = p;
@@ -98,7 +128,10 @@ static void test_win_ends_match(void)
 static void test_guest_prediction_never_scores(void)
 {
     play(Q8(20), Q8(235), 0, Q8(5));
-    for (int i = 0; i < 60; i++) { pong_step(&p, false); }
+    for (int i = 0; i < 60; i++)
+    {
+        pong_step(&p, false);
+    }
     TEST_ASSERT_EQUAL(0, p.score[1]);
     TEST_ASSERT_EQUAL(PHASE_PLAY, p.phase);
 }

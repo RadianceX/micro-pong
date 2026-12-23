@@ -1,3 +1,9 @@
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
 /**
  * @file
  * @brief ST7789V TFT over the shield's 8-bit parallel bus. Derived from micro-doom's display.c.
@@ -29,8 +35,8 @@ _Static_assert((CYHAL_GET_PORT(CYBSP_D7) == 0u) && (CYHAL_GET_PIN(CYBSP_D7) == 2
  *        low byte.
  */
 static uint8_t palette_bus_bits[COL_COUNT][6];
-static uint32_t row_hash[SCREEN_H];
 
+/** @brief Reset and configure the ST7789V. */
 static void panel_init(void)
 {
     static uint8_t porch_settings[] = {0x0Cu, 0x0Cu, 0x00u, 0x33u, 0x33u};
@@ -75,6 +81,7 @@ static void panel_init(void)
     (void)cyhal_system_delay_ms(20u);
 }
 
+/** @brief Choose the rows the next pixels go to. */
 static void set_window(uint16_t first_row, uint16_t last_row)
 {
     uint8_t columns[] = {0x00u, 0x00u, 0x01u, 0x3Fu};
@@ -120,10 +127,11 @@ static void write_pixels(const uint8_t *pixels, size_t count)
 static uint32_t hash_row(const uint8_t *row)
 {
     uint32_t h = 2166136261u;
-    for (size_t i = 0u; i < SCREEN_W; i += 4u)
+    for (size_t i = 0u; i < (size_t)SCREEN_W; i += 4u)
     {
-        uint32_t w;
-        memcpy(&w, &row[i], sizeof(w));
+        /* The compiler makes one word load of this. */
+        const uint32_t w = (uint32_t)row[i] | ((uint32_t)row[i + 1u] << 8u) |
+                           ((uint32_t)row[i + 2u] << 16u) | ((uint32_t)row[i + 3u] << 24u);
         h = (h ^ w) * 16777619u;
         h ^= h >> 15u;
     }
@@ -132,6 +140,7 @@ static uint32_t hash_row(const uint8_t *row)
 
 void display_present(const uint8_t *frame)
 {
+    static uint32_t row_hash[SCREEN_H];
     static bool first = true;
     int start = -1;
     for (int row = 0; row <= SCREEN_H; row++)
@@ -149,10 +158,12 @@ void display_present(const uint8_t *frame)
         }
         else if (!changed && (start >= 0))
         {
-            set_window((uint16_t)start, (uint16_t)(row - 1));
+            const int last = row - 1;
+            const int rows = row - start;
+            set_window((uint16_t)start, (uint16_t)last);
             mtb_st7789v_write_command(0x2Cu);
             Cy_GPIO_Write(GPIO_PRT12, 1u, 1u); /* data, not command */
-            write_pixels(&frame[start * SCREEN_W], (size_t)(row - start) * SCREEN_W);
+            write_pixels(&frame[start * SCREEN_W], (size_t)rows * (size_t)SCREEN_W);
             start = -1;
         }
         else
@@ -166,11 +177,11 @@ void display_present(const uint8_t *frame)
 void display_read_row(uint16_t row, uint8_t *rgb)
 {
     /* The first byte the ST7789V returns after RAMRD is a dummy byte. */
-    static uint8_t data[1u + (SCREEN_W * 3u)];
+    static uint8_t data[1 + (SCREEN_W * 3)];
     set_window(row, row);
     mtb_st7789v_write_command(0x2Eu);
     mtb_st7789v_read_data_stream(data, (int)sizeof(data));
-    memcpy(rgb, &data[1], SCREEN_W * 3u);
+    (void)memcpy(rgb, &data[1], sizeof(data) - 1u);
 }
 
 bool display_init(void)
@@ -194,7 +205,7 @@ bool display_init(void)
     {
         return false;
     }
-    for (size_t i = 0u; i < COL_COUNT; i++)
+    for (size_t i = 0u; i < (size_t)COL_COUNT; i++)
     {
         const uint8_t *rgb = render_palette[i];
         const uint16_t color = (uint16_t)(((uint16_t)(rgb[0] >> 3u) << 11u) |

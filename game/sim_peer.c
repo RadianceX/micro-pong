@@ -1,20 +1,26 @@
-/** @file @brief Simulated opponents. */
+/*
+ * Copyright (C) 2026 RadianceX
+ *
+ * SPDX-License-Identifier: 0BSD
+ */
+
+/**
+ * @file
+ * @brief Simulated opponents.
+ */
 #include "sim_peer.h"
 
 #include <string.h>
 
-#define PRESS_PERIOD_MS (250u)
-#define THINK_MS        (1500u)
-#define EVENT_AFTER_MS  (10000u)
-#define PAUSE_FOR_MS    (4000u)
-#define DROPOUT_MS      (4000u)
-#define INVITE_AFTER_MS (15000u)
-#define INVITE_AGAIN_MS (60000u)
+#include "timing.h"
 
-static bool reached(uint32_t now, uint32_t when)
-{
-    return (int32_t)(now - when) >= 0;
-}
+#define PRESS_PERIOD_MS (250u)   /**< Between button presses. */
+#define THINK_MS        (1500u)  /**< Before answering. */
+#define EVENT_AFTER_MS  (10000u) /**< Into the match: pause or dropout. */
+#define PAUSE_FOR_MS    (4000u)  /**< How long the pause lasts. */
+#define DROPOUT_MS      (4000u)  /**< How long the radio is interrupted. */
+#define INVITE_AFTER_MS (15000u) /**< Until the player is invited. */
+#define INVITE_AGAIN_MS (60000u) /**< Until the next invitation. */
 
 void sim_init(sim_world_t *w, uint32_t seed, uint32_t now)
 {
@@ -30,20 +36,20 @@ void sim_init(sim_world_t *w, uint32_t seed, uint32_t now)
         {"SIM-DAVE", -88, BOT_OUT_OF_RANGE},
     };
 
-    memset(w, 0, sizeof(*w));
+    (void)memset(w, 0, sizeof(*w));
     air_init(&w->air, seed, now);
     w->air.loss_percent = 5u;
     w->player = air_add(&w->air, 0x80u, "YOU", -50);
-    for (int i = 0; i < SIM_BOTS; i++)
+    for (uint8_t i = 0u; i < (uint8_t)SIM_BOTS; i++)
     {
         bot_t *bot = &w->bots[i];
-        const link_t link = air_add(&w->air, (uint8_t)(0x10 + i), cast[i].name, cast[i].signal);
-        w->air.nodes[i + 1].unreachable = (cast[i].kind == BOT_OUT_OF_RANGE);
+        const link_t link = air_add(&w->air, (uint8_t)(0x10u + i), cast[i].name, cast[i].signal);
+        w->air.nodes[i + 1u].unreachable = (cast[i].kind == BOT_OUT_OF_RANGE);
         bot->kind = cast[i].kind;
         bot->next_press = now;
         bot->next_invite = now + INVITE_AFTER_MS;
-        app_init(&bot->app, link, seed + (uint32_t)i + 1u, now);
-        ai_init(&bot->ai, seed + 100u + (uint32_t)i, Q8(4), Q8(36));
+        app_init(&bot->app, link, seed + i + 1u, now);
+        ai_init(&bot->ai, seed + 100u + i, Q8(4), Q8(36));
     }
 }
 
@@ -74,7 +80,7 @@ static int player_row(const bot_t *bot, const uint8_t player[6])
 /** @brief Pause once per match and resume, unless the player resumed first. */
 static void operate_pause(bot_t *bot, uint32_t now)
 {
-    if (!reached(now, bot->event_at))
+    if (!time_reached(now, bot->event_at))
     {
         return;
     }
@@ -105,7 +111,7 @@ static void operate_dropout(sim_world_t *w, uint32_t now)
         bot->event_at = now + EVENT_AFTER_MS;
         w->air.blackout = false;
     }
-    else if (reached(now, bot->event_at) && (bot->event_step < 2u))
+    else if (time_reached(now, bot->event_at) && (bot->event_step < 2u))
     {
         w->air.blackout = (bot->event_step == 0u);
         bot->event_step++;
@@ -117,10 +123,11 @@ static void operate_dropout(sim_world_t *w, uint32_t now)
     }
 }
 
+/** @brief Press this player's buttons and move its slider. */
 static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
 {
     const app_t *app = &bot->app;
-    memset(&bot->input, 0, sizeof(bot->input));
+    (void)memset(&bot->input, 0, sizeof(bot->input));
 
     if ((app->screen == SCR_GAME) && (app->pong.phase != PHASE_OVER))
     {
@@ -137,7 +144,7 @@ static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
         bot->event_at = now + EVENT_AFTER_MS;
     }
     /* Everything else is short button presses; releasing in between makes them edges. */
-    if (!reached(now, bot->next_press))
+    if (!time_reached(now, bot->next_press))
     {
         return;
     }
@@ -158,7 +165,7 @@ static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
         {
             bot->next_invite = now + INVITE_AFTER_MS;
         }
-        else if ((bot->kind == BOT_INVITING) && reached(now, bot->next_invite))
+        else if ((bot->kind == BOT_INVITING) && time_reached(now, bot->next_invite))
         {
             if (row == (int)app->peer_sel)
             {
@@ -168,7 +175,7 @@ static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
             else
             {
                 bot->input.slider_active = true;
-                bot->input.slider = (row > (int)app->peer_sel) ? SLIDER_MAX : 0u;
+                bot->input.slider = (row > (int)app->peer_sel) ? (uint16_t)SLIDER_MAX : 0u;
             }
         }
         else
