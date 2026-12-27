@@ -173,6 +173,42 @@ static void test_perfect_ai_beats_weak_ai_and_match_ends(void)
     TEST_ASSERT_GREATER_OR_EQUAL(18, strong_wins);
 }
 
+/* Matches out of 100 that a player with this aiming error wins against a level. */
+static int wins_against(ai_level_t level, int32_t player_error)
+{
+    int wins = 0;
+    for (uint32_t seed = 1u; seed <= 100u; seed++)
+    {
+        ai_t player, computer;
+        pong_init(&p, seed);
+        ai_init(&player, seed * 7919u, Q8(6), player_error);
+        ai_init_level(&computer, (seed * 104729u) + 7u, level);
+        for (int ticks = 0; (p.phase != PHASE_OVER) && (ticks < 60 * 60 * 20); ticks++)
+        {
+            pong_set_target(&p, 0, ai_step(&player, &p, 0));
+            pong_set_target(&p, 1, ai_step(&computer, &p, 1));
+            pong_step(&p, true);
+        }
+        TEST_ASSERT_EQUAL(PHASE_OVER, p.phase);
+        wins += (pong_winner(&p) == 0) ? 1 : 0;
+    }
+    return wins;
+}
+
+static void test_levels_differ_and_all_can_be_beaten(void)
+{
+    /* A player as good as NORMAL. */
+    const int easy = wins_against(AI_EASY, Q8(34));
+    const int normal = wins_against(AI_NORMAL, Q8(34));
+    const int hard = wins_against(AI_HARD, Q8(34));
+    TEST_ASSERT_GREATER_THAN(75, easy);
+    TEST_ASSERT_INT_WITHIN(15, 50, normal);
+    TEST_ASSERT_LESS_THAN(25, hard);
+    TEST_ASSERT_GREATER_THAN(0, hard);
+    /* A player who never misses. */
+    TEST_ASSERT_EQUAL(100, wins_against(AI_HARD, 0));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -186,5 +222,6 @@ int main(void)
     RUN_TEST(test_guest_prediction_never_scores);
     RUN_TEST(test_paddle_target_is_clamped_and_speed_limited);
     RUN_TEST(test_perfect_ai_beats_weak_ai_and_match_ends);
+    RUN_TEST(test_levels_differ_and_all_can_be_beaten);
     return UNITY_END();
 }

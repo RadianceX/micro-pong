@@ -98,8 +98,20 @@ def single_player():
     check(status["sel"] == "0", "menu starts on SINGLE PLAYER")
     panel_matches("menu")
     board.send("BTN0")
+    status = on("DIFFICULTY")
+    check(status["level"] == "1", "difficulty starts on NORMAL")
+    panel_matches("difficulty")
+    key(300)
+    check(board.status()["level"] == "2", "slider end selects HARD")
+    board.send("BTN1")
+    on("MENU")
+    board.send("BTN0")
+    check(on("DIFFICULTY")["level"] == "2", "BTN1 goes back, and the level is remembered")
+    key(0)
+    check(board.status()["level"] == "1", "slider end selects NORMAL")
+    board.send("BTN0")
     status = on("GAME")
-    check(status["coop"] == "0", "BTN0 starts a single-player match directly")
+    check(status["coop"] == "0", "BTN0 starts a single-player match")
 
     paddles = []
     for slider in (0, 300, 150):

@@ -86,6 +86,13 @@ static void slide(int i, uint16_t pos)
     in[i].slider_active = false;
     frames(3);
 }
+static void start_single(int i)
+{
+    press0(i); /* SINGLE PLAYER */
+    TEST_ASSERT_EQUAL(SCR_DIFFICULTY, app[i].screen);
+    press0(i); /* the level under the cursor */
+    TEST_ASSERT_EQUAL(SCR_GAME, app[i].screen);
+}
 static void to_pairing(int i)
 {
     slide(i, 300u);
@@ -146,9 +153,9 @@ static void test_menu_navigation_like_micro_doom(void)
     TEST_ASSERT_EQUAL(0, app[0].menu_sel);
 }
 
-static void test_single_player_starts_immediately_and_runs_to_the_end(void)
+static void test_single_player_runs_to_the_end_and_again(void)
 {
-    press0(0);
+    start_single(0);
     TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
     TEST_ASSERT_FALSE(app[0].coop);
     autopilot = true;
@@ -165,9 +172,49 @@ static void test_single_player_starts_immediately_and_runs_to_the_end(void)
     TEST_ASSERT_EQUAL(0, app[0].pong.score[0] + app[0].pong.score[1]);
 }
 
-static void test_slider_drives_paddle_wall_to_wall_and_release_holds(void)
+static void test_difficulty_is_chosen_and_remembered(void)
 {
     press0(0);
+    TEST_ASSERT_EQUAL(SCR_DIFFICULTY, app[0].screen);
+    TEST_ASSERT_EQUAL(AI_NORMAL, app[0].difficulty);
+    slide(0, 300u);
+    TEST_ASSERT_EQUAL(AI_HARD, app[0].difficulty);
+    slide(0, 300u);
+    TEST_ASSERT_EQUAL(AI_HARD, app[0].difficulty); /* no wrap */
+    press1(0);
+    TEST_ASSERT_EQUAL(SCR_MENU, app[0].screen);
+    start_single(0); /* still HARD */
+    ai_t hard;
+    ai_init_level(&hard, 1u, AI_HARD);
+    TEST_ASSERT_EQUAL(hard.speed, app[0].ai.speed);
+    TEST_ASSERT_EQUAL(hard.max_error, app[0].ai.max_error);
+
+    app[0].pong.phase = PHASE_OVER;
+    ms(500);
+    press0(0); /* again */
+    TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
+    TEST_ASSERT_EQUAL(PHASE_SERVE, app[0].pong.phase);
+    TEST_ASSERT_EQUAL(hard.max_error, app[0].ai.max_error);
+}
+
+static void test_finger_left_on_the_slider_does_not_change_the_difficulty(void)
+{
+    in[0].slider_active = true;
+    in[0].slider = 0u;
+    frames(3);
+    press0(0);
+    ms(2000);
+    TEST_ASSERT_EQUAL(SCR_DIFFICULTY, app[0].screen);
+    TEST_ASSERT_EQUAL(AI_NORMAL, app[0].difficulty);
+    in[0].slider_active = false;
+    frames(3);
+    slide(0, 0u);
+    TEST_ASSERT_EQUAL(AI_EASY, app[0].difficulty);
+}
+
+static void test_slider_drives_paddle_wall_to_wall_and_release_holds(void)
+{
+    start_single(0);
     in[0].slider_active = true;
     in[0].slider = 20u;
     ms(1000);
@@ -183,7 +230,7 @@ static void test_slider_drives_paddle_wall_to_wall_and_release_holds(void)
 
 static void test_game_speed_is_60_ticks_per_second(void)
 {
-    press0(0);
+    start_single(0);
     const uint8_t t = app[0].pong.timer;
     ms(1000);
     TEST_ASSERT_INT_WITHIN(3, 60, t - app[0].pong.timer);
@@ -191,7 +238,7 @@ static void test_game_speed_is_60_ticks_per_second(void)
 
 static void test_pause_freezes_the_match_until_resumed(void)
 {
-    press0(0);
+    start_single(0);
     ms(3000);
     TEST_ASSERT_EQUAL(PHASE_PLAY, app[0].pong.phase);
     press0(0); /* does nothing while playing */
@@ -216,21 +263,21 @@ static void test_pause_freezes_the_match_until_resumed(void)
 
 static void test_exit_from_pause(void)
 {
-    press0(0);
+    start_single(0);
     press1(0);
     ms(500);
     slide(0, 300u);
     TEST_ASSERT_EQUAL(1, app[0].pause_sel);
     press0(0);
     TEST_ASSERT_EQUAL(SCR_MENU, app[0].screen);
-    press0(0); /* a new match does not start paused */
+    start_single(0); /* a new match does not start paused */
     TEST_ASSERT_EQUAL(SCR_GAME, app[0].screen);
     TEST_ASSERT_FALSE(app_paused(&app[0]));
 }
 
 static void test_finger_left_on_the_slider_does_not_select_exit(void)
 {
-    press0(0);
+    start_single(0);
     in[0].slider_active = true;
     in[0].slider = 300u;
     ms(1000);
@@ -817,7 +864,9 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_menu_navigation_like_micro_doom);
-    RUN_TEST(test_single_player_starts_immediately_and_runs_to_the_end);
+    RUN_TEST(test_single_player_runs_to_the_end_and_again);
+    RUN_TEST(test_difficulty_is_chosen_and_remembered);
+    RUN_TEST(test_finger_left_on_the_slider_does_not_change_the_difficulty);
     RUN_TEST(test_slider_drives_paddle_wall_to_wall_and_release_holds);
     RUN_TEST(test_game_speed_is_60_ticks_per_second);
     RUN_TEST(test_pause_freezes_the_match_until_resumed);

@@ -100,6 +100,21 @@ static void draw_notice(const app_t *a, uint8_t *f, int y)
     }
 }
 
+/** @brief Rows to choose from, 36 px apart; the first text line is at y. */
+static void draw_rows(uint8_t *f, int y, const char *const items[], int count, int selected)
+{
+    for (int i = 0; i < count; i++)
+    {
+        const int top = y + (i * 36);
+        if (i == selected)
+        {
+            fill(f, 50, top - 7, 220, 28, COL_SELECT);
+            frame_box(f, 50, top - 7, 220, 28, COL_ACCENT);
+        }
+        centered(f, top, items[i], 2, (i == selected) ? COL_WHITE : COL_GRAY);
+    }
+}
+
 /** @brief Main menu. */
 static void draw_menu(const app_t *a, uint8_t *f)
 {
@@ -110,21 +125,21 @@ static void draw_menu(const app_t *a, uint8_t *f)
     fill(f, 60, 70, 60, 4, COL_THEM);
     fill(f, 200, 70, 60, 4, COL_ACCENT);
     fill(f, 156, 68, 8, 8, COL_WHITE);
-    for (int i = 0; i < MENU_ITEMS; i++)
-    {
-        const int y = 100 + (i * 36);
-        const bool selected = (i == (int)a->menu_sel);
-        if (selected)
-        {
-            fill(f, 50, y - 7, 220, 28, COL_SELECT);
-            frame_box(f, 50, y - 7, 220, 28, COL_ACCENT);
-        }
-        centered(f, y, items[i], 2, selected ? COL_WHITE : COL_GRAY);
-    }
+    draw_rows(f, 100, items, MENU_ITEMS, (int)a->menu_sel);
     (void)snprintf(line, sizeof(line), "RADIO: %s  (SW2 CHANGES)", a->link.ops->label);
     centered(f, 196, line, 1, COL_GRAY);
     draw_notice(a, f, 208);
     centered(f, 226, "SLIDER ENDS: UP/DOWN   BTN0: SELECT", 1, COL_GRAY);
+}
+
+/** @brief Strength of the computer player. */
+static void draw_difficulty(const app_t *a, uint8_t *f)
+{
+    static const char *const items[AI_LEVELS] = {"EASY", "NORMAL", "HARD"};
+
+    centered(f, 34, "DIFFICULTY", 3, COL_WHITE);
+    draw_rows(f, 90, items, AI_LEVELS, (int)a->difficulty);
+    centered(f, 226, "BTN0: START   BTN1: BACK", 1, COL_GRAY);
 }
 
 /** @brief Four bars. */
@@ -340,6 +355,9 @@ void render_app(const app_t *a, uint8_t *frame)
     {
     case SCR_MENU:
         draw_menu(a, frame);
+        break;
+    case SCR_DIFFICULTY:
+        draw_difficulty(a, frame);
         break;
     case SCR_PAIRING:
         draw_pairing(a, frame);

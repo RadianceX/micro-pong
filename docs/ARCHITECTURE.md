@@ -6,7 +6,7 @@ board, and a ModusToolbox application that implements the board side.
 ```
 game/                 Portable C11. No vendor headers, no globals: everything lives in structs.
   pong.*              Rules and physics (fixed point), score, serving
-  ai.*                Computer player (single player, and the simulated remote player)
+  ai.*                Computer player (single player with three levels, and the simulated remote player)
   proto.*             Packet encoding (at most 20 bytes, fits the default BLE ATT MTU)
   link.h              The transport contract: discovery, connect, send, events
   fake_link.*         Simulated radio: virtual peers, RSSI drift, latency, jitter, packet loss

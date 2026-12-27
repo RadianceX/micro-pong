@@ -90,21 +90,21 @@ static void choose_radio(bool sim, uint32_t now)
 /** @brief Everything a test wants to know, on one line. */
 static void print_status(uint32_t frame_us)
 {
-    static const char *const screens[] = {"MENU", "PAIRING", "CONFIRM", "GAME"};
+    static const char *const screens[] = {"MENU", "DIFFICULTY", "PAIRING", "CONFIRM", "GAME"};
     static const char *const phases[] = {"SERVE", "PLAY", "OVER"};
     const pong_t *p = &app.pong;
-    (void)printf("STATUS screen=%s radio=%s sel=%u peers=%u peer_sel=%u coop=%d side=%u phase=%s "
-                 "paused=%d reconnecting=%d "
-                 "score=%u:%u ball=%ld,%ld paddles=%ld,%ld opponent=%s answers=%u,%u notice='%s' "
-                 "scans=%lu work_us=%lu heap_used=%d stack_free=%lu\r\n",
-                 screens[app.screen], simulated ? "SIM" : "BT", app.menu_sel, app.peer_count,
-                 app.peer_sel, app.coop, app.side, phases[p->phase], app_paused(&app),
-                 app_reconnecting(&app), p->score[0], p->score[1], (long)(p->ball_x / 256),
-                 (long)(p->ball_y / 256), (long)(p->paddle[0] / 256), (long)(p->paddle[1] / 256),
-                 (app.opponent.name[0] != '\0') ? app.opponent.name : "-", app.my_answer,
-                 app.their_answer, app.notice, (unsigned long)input_scans(),
-                 (unsigned long)frame_us, (int)mallinfo().uordblks,
-                 (unsigned long)uxTaskGetStackHighWaterMark(NULL));
+    (void)printf(
+        "STATUS screen=%s radio=%s sel=%u level=%u peers=%u peer_sel=%u coop=%d side=%u phase=%s "
+        "paused=%d reconnecting=%d "
+        "score=%u:%u ball=%ld,%ld paddles=%ld,%ld opponent=%s answers=%u,%u notice='%s' "
+        "scans=%lu work_us=%lu heap_used=%d stack_free=%lu\r\n",
+        screens[app.screen], simulated ? "SIM" : "BT", app.menu_sel, app.difficulty, app.peer_count,
+        app.peer_sel, app.coop, app.side, phases[p->phase], app_paused(&app),
+        app_reconnecting(&app), p->score[0], p->score[1], (long)(p->ball_x / 256),
+        (long)(p->ball_y / 256), (long)(p->paddle[0] / 256), (long)(p->paddle[1] / 256),
+        (app.opponent.name[0] != '\0') ? app.opponent.name : "-", app.my_answer, app.their_answer,
+        app.notice, (unsigned long)input_scans(), (unsigned long)frame_us, (int)mallinfo().uordblks,
+        (unsigned long)uxTaskGetStackHighWaterMark(NULL));
     for (uint8_t i = 0u; (app.screen == SCR_PAIRING) && (i < app.peer_count); i++)
     {
         (void)printf("PEER %u %s %d\r\n", i, app.peers[i].info.name, app.peers[i].info.rssi);

@@ -26,9 +26,6 @@
 #define MAX_CATCH_UP     (6u)    /**< Match ticks per frame at most. */
 #define SLIDER_MARGIN    (30)    /**< Both walls are reachable before the slider's ends. */
 
-#define AI_SPEED     (Q8(4))  /**< The computer's aim, per tick. */
-#define AI_MAX_ERROR (Q8(38)) /**< The computer's aiming error. */
-
 /* Simultaneous picks: if both sides kept initiating, neither would be connectable. The device
  * with the higher address keeps trying; the lower one stays connectable in between. */
 #define ATTEMPT_HIGH_MS (4000u) /**< Dialing time, higher address. */
@@ -120,7 +117,7 @@ static void start_match(app_t *a, bool coop)
     a->resume_at = a->now;
     a->next_tx = a->now;
     pong_init(&a->pong, a->seed);
-    ai_init(&a->ai, a->seed ^ 0x5A5A5A5Au, AI_SPEED, AI_MAX_ERROR);
+    ai_init_level(&a->ai, a->seed ^ 0x5A5A5A5Au, (ai_level_t)a->difficulty);
     go(a, SCR_GAME);
 }
 
@@ -822,7 +819,8 @@ static void tick_menu(app_t *a, int nav, bool press0)
     a->menu_sel = move_sel(a->menu_sel, nav, MENU_ITEMS);
     if (press0 && (a->menu_sel == 0u))
     {
-        start_match(a, false);
+        a->nav_locked = true; /* the finger may still be where it moved the menu's cursor */
+        go(a, SCR_DIFFICULTY);
     }
     else if (press0)
     {
@@ -830,6 +828,24 @@ static void tick_menu(app_t *a, int nav, bool press0)
         a->peer_sel = 0u;
         a->next_sort = a->now;
         go(a, SCR_PAIRING);
+    }
+    else
+    {
+        /* Nothing chosen. */
+    }
+}
+
+/** @brief Strength of the computer player. */
+static void tick_difficulty(app_t *a, int nav, bool press0, bool press1)
+{
+    a->difficulty = move_sel(a->difficulty, nav, AI_LEVELS);
+    if (press1)
+    {
+        go(a, SCR_MENU);
+    }
+    else if (press0)
+    {
+        start_match(a, false);
     }
     else
     {
@@ -897,6 +913,7 @@ void app_init(app_t *a, link_t link, uint32_t seed, uint32_t now)
     a->seed = seed;
     a->now = now;
     a->notice_until = now;
+    a->difficulty = (uint8_t)AI_NORMAL;
     a->link.ops->self(a->link.ctx, &a->self);
 }
 
@@ -931,6 +948,9 @@ void app_tick(app_t *a, const input_t *in, uint32_t now)
     {
     case SCR_MENU:
         tick_menu(a, nav, press0);
+        break;
+    case SCR_DIFFICULTY:
+        tick_difficulty(a, nav, press0, press1);
         break;
     case SCR_PAIRING:
         tick_pairing(a, nav, press0, press1);

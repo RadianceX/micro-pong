@@ -13,6 +13,16 @@
 
 #include "pong.h"
 
+/** @brief How strong the opponent of a single player is. */
+typedef enum
+{
+    AI_EASY,   /**< Misses about one ball in six. */
+    AI_NORMAL, /**< Misses about one in ten. */
+    AI_HARD    /**< Misses about one in twenty. */
+} ai_level_t;
+
+#define AI_LEVELS (3) /**< Values of ai_level_t. */
+
 /** @brief State of a computer player. */
 typedef struct
 {
@@ -32,6 +42,13 @@ typedef struct
  * @param max_error Largest aiming error, Q8 pixels; above ~30 px it misses now and then.
  */
 void ai_init(ai_t *ai, uint32_t seed, int32_t speed, int32_t max_error);
+/**
+ * @brief Set up a computer player of a certain strength.
+ * @param ai The player.
+ * @param seed For its errors.
+ * @param level How strong it is.
+ */
+void ai_init_level(ai_t *ai, uint32_t seed, ai_level_t level);
 /**
  * @brief Think for one tick.
  * @param ai The player.

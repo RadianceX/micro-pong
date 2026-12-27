@@ -42,10 +42,11 @@ typedef struct
 /** @brief The screens. */
 typedef enum
 {
-    SCR_MENU,    /**< Game mode. */
-    SCR_PAIRING, /**< List of opponents. */
-    SCR_CONFIRM, /**< "Play together?" */
-    SCR_GAME     /**< Match, pause menu and final score. */
+    SCR_MENU,       /**< Game mode. */
+    SCR_DIFFICULTY, /**< Strength of the computer player. */
+    SCR_PAIRING,    /**< List of opponents. */
+    SCR_CONFIRM,    /**< "Play together?" */
+    SCR_GAME        /**< Match, pause menu and final score. */
 } screen_t;
 
 /** @brief State of the connection to the opponent. */
@@ -74,9 +75,10 @@ typedef struct
     uint32_t now;     /**< Time of the current tick, ms. */
     uint32_t seed;    /**< Changes with every match. */
 
-    screen_t screen;             /**< Shown now. */
-    uint32_t screen_since;       /**< When it was opened. */
-    uint8_t menu_sel;            /**< 0 single player, 1 co-op. */
+    screen_t screen;       /**< Shown now. */
+    uint32_t screen_since; /**< When it was opened. */
+    uint8_t menu_sel;      /**< 0 single player, 1 co-op. */
+    uint8_t difficulty;    /**< An ai_level_t: the row under the cursor, kept between matches. */
     char notice[APP_NOTICE_LEN]; /**< Message to the player, empty if none. */
     uint32_t notice_until;       /**< When it disappears. */
 

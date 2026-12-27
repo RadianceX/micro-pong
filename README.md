@@ -6,9 +6,10 @@ Bluetooth LE. You steer with the board's CapSense slider.
 | | | |
 |---|---|---|
 | ![Main menu](docs/img/menu.png) | ![Match](docs/img/match.png) | ![Pause menu](docs/img/pause.png) |
-| ![List of opponents](docs/img/pairing.png) | ![Invitation](docs/img/invitation.png) | ![Reconnecting](docs/img/reconnecting.png) |
+| ![Difficulty](docs/img/difficulty.png) | ![List of opponents](docs/img/pairing.png) | ![Invitation](docs/img/invitation.png) |
+| ![Reconnecting](docs/img/reconnecting.png) | | |
 
-- **Single player** against a computer opponent that can be beaten
+- **Single player** against the computer on three levels, all of which can be beaten
 - **Co-op** over Bluetooth LE: opponents are listed by signal strength, and both players must agree
 - **Pause** on both boards at once, and automatic **reconnect** with the score kept
 - **Simulated opponents**, so co-op can be tried with a single board
@@ -28,6 +29,17 @@ Bluetooth LE. You steer with the board's CapSense slider.
 | Match | Slider: your paddle, always the bottom one. BTN1: pause. First to 7 wins |
 | Pause | Slider: RESUME or EXIT. BTN0: select. BTN1: resume |
 | Main menu | SW2: switch between the Bluetooth and the simulated radio |
+
+### Single player
+
+SINGLE PLAYER asks for the difficulty. The levels differ mainly in how often the computer misses. The
+choice is kept until the board is switched off.
+
+| Level | The computer misses about |
+|---|---|
+| EASY | 1 ball in 6 |
+| NORMAL | 1 ball in 10 |
+| HARD | 1 ball in 20 |
 
 ### Co-op
 

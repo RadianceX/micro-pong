@@ -34,7 +34,7 @@ PROPS = "org.freedesktop.DBus.Properties"
 OBJECTS = "org.freedesktop.DBus.ObjectManager"
 DEVICE, CHAR = "org.bluez.Device1", "org.bluez.GattCharacteristic1"
 EV_PEER, EV_CONNECTED, EV_FAILED, EV_DISCONNECTED, EV_PACKET = range(5)
-SCREENS = ["MENU", "PAIRING", "CONFIRM", "GAME"]
+SCREENS = ["MENU", "DIFFICULTY", "PAIRING", "CONFIRM", "GAME"]
 PHASES = ["SERVE", "PLAY", "OVER"]
 
 

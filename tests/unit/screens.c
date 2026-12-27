@@ -66,6 +66,8 @@ int main(int argc, char **argv)
     run(100, false);
     shot(dir, "1menu");
     press();
+    shot(dir, "12difficulty");
+    press();
     run(500, false);
     shot(dir, "2ready");
     run(9000, true);

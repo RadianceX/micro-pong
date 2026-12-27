@@ -20,6 +20,25 @@ void ai_init(ai_t *ai, uint32_t seed, int32_t speed, int32_t max_error)
     ai->approaching = false;
 }
 
+void ai_init_level(ai_t *ai, uint32_t seed, ai_level_t level)
+{
+    /* The error decides how often it misses: a paddle returns every ball that is at most
+     * (PADDLE_W + BALL_SIZE) / 2 = 30 px off, so an error up to 30 px could never be beaten. */
+    switch (level)
+    {
+    case AI_EASY:
+        ai_init(ai, seed, Q8(4), Q8(38));
+        break;
+    case AI_HARD:
+        ai_init(ai, seed, Q8(8), Q8(32));
+        break;
+    case AI_NORMAL:
+    default:
+        ai_init(ai, seed, Q8(6), Q8(34));
+        break;
+    }
+}
+
 /** @brief Ball x when it reaches the paddle of @p side, folding in wall bounces. */
 static int32_t landing_x(const pong_t *p, int side)
 {
