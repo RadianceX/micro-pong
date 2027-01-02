@@ -30,7 +30,9 @@
 #define PICK_TIMEOUT_MS  (10000u) /**< Give up connecting to a picked opponent. */
 #define RESUME_HOLD_MS   (1000u)  /**< After a pause the ball waits this long. */
 
-/** @brief What the player does with the controls. */
+/**
+ * @brief What the player does with the controls.
+ */
 typedef struct
 {
     bool btn0;          /**< BTN0 is touched. */
@@ -39,7 +41,9 @@ typedef struct
     uint16_t slider;    /**< 0 (left end) to SLIDER_MAX (right end). */
 } input_t;
 
-/** @brief The screens. */
+/**
+ * @brief The screens.
+ */
 typedef enum
 {
     SCR_MENU,       /**< Game mode. */
@@ -49,7 +53,9 @@ typedef enum
     SCR_GAME        /**< Match, pause menu and final score. */
 } screen_t;
 
-/** @brief State of the connection to the opponent. */
+/**
+ * @brief State of the connection to the opponent.
+ */
 typedef enum
 {
     CONN_NONE,      /**< No session. */
@@ -59,7 +65,9 @@ typedef enum
     CONN_CLOSING    /**< Repeating the final packet before disconnecting. */
 } conn_t;
 
-/** @brief One row of the opponent list. */
+/**
+ * @brief One row of the opponent list.
+ */
 typedef struct
 {
     link_peer_t info;   /**< info.rssi is the smoothed value the list is sorted by. */
@@ -67,7 +75,9 @@ typedef struct
     uint32_t last_seen; /**< When it was last heard. */
 } app_peer_t;
 
-/** @brief One player's game. */
+/**
+ * @brief One player's game.
+ */
 typedef struct
 {
     link_t link;      /**< The radio. */
@@ -119,8 +129,10 @@ typedef struct
     pong_t pong;       /**< The match. */
     ai_t ai;           /**< The computer player. */
     uint32_t tick_acc; /**< Time not yet played, 1/3 ms. */
-    /** Changes of the pause since the match began: odd means paused. Both sides send theirs and the
-     *  higher one wins, so lost packets and simultaneous presses do no harm. */
+    /**
+     * Changes of the pause since the match began: odd means paused. Both sides send theirs and the
+     * higher one wins, so lost packets and simultaneous presses do no harm.
+     */
     uint8_t pause_count;
     bool pause_mine;      /**< We pressed pause, not the opponent. */
     uint8_t pause_sel;    /**< 0 resume, 1 exit. */

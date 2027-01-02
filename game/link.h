@@ -21,7 +21,9 @@
 
 #include "proto.h"
 
-/** @brief A device as seen by others. */
+/**
+ * @brief A device as seen by others.
+ */
 typedef struct
 {
     uint8_t addr[6];           /**< Bluetooth address, most significant byte first. */
@@ -30,7 +32,9 @@ typedef struct
     uint8_t version;           /**< Its PROTO_VERSION. */
 } link_peer_t;
 
-/** @brief State of a radio. */
+/**
+ * @brief State of a radio.
+ */
 typedef enum
 {
     LINK_STARTING, /**< Not usable yet. */
@@ -38,7 +42,9 @@ typedef enum
     LINK_FAILED    /**< Will never be usable. */
 } link_status_t;
 
-/** @brief What poll() reports. */
+/**
+ * @brief What poll() reports.
+ */
 typedef enum
 {
     LINK_EV_PEER,           /**< An advertisement of a compatible device was received. */
@@ -48,7 +54,9 @@ typedef enum
     LINK_EV_PACKET          /**< Data from the opponent. */
 } link_event_type_t;
 
-/** @brief One event. The comments tell which events carry a field. */
+/**
+ * @brief One event. The comments tell which events carry a field.
+ */
 typedef struct
 {
     link_event_type_t type; /**< What happened. */
@@ -58,27 +66,45 @@ typedef struct
     uint8_t data[PROTO_MAX_LEN]; /**< LINK_EV_PACKET */
 } link_event_t;
 
-/** @brief Functions of a radio. Each gets link_t.ctx as its first argument. */
+/**
+ * @brief Functions of a radio. Each gets link_t.ctx as its first argument.
+ */
 typedef struct
 {
     const char *label; /**< Shown to the user, e.g. "BLUETOOTH". */
-    /** Whether the radio works. */
+    /**
+     * Whether the radio works.
+     */
     link_status_t (*status)(void *ctx);
-    /** Our own name and address. */
+    /**
+     * Our own name and address.
+     */
     void (*self)(void *ctx, link_peer_t *out);
-    /** Be visible and look for others, or stop both. */
+    /**
+     * Be visible and look for others, or stop both.
+     */
     void (*discover)(void *ctx, bool on);
-    /** Dial a device. The result arrives as an event. */
+    /**
+     * Dial a device. The result arrives as an event.
+     */
     void (*connect)(void *ctx, const uint8_t addr[6], uint32_t timeout_ms);
-    /** Hang up. Also cancels a pending connect(). */
+    /**
+     * Hang up. Also cancels a pending connect().
+     */
     void (*disconnect)(void *ctx);
-    /** Send a packet; false if it was refused. Packets may be lost, repeated or reordered. */
+    /**
+     * Send a packet; false if it was refused. Packets may be lost, repeated or reordered.
+     */
     bool (*send)(void *ctx, const uint8_t *data, size_t len);
-    /** Fetch the next event; false if there is none. */
+    /**
+     * Fetch the next event; false if there is none.
+     */
     bool (*poll)(void *ctx, link_event_t *ev);
 } link_ops_t;
 
-/** @brief A radio. */
+/**
+ * @brief A radio.
+ */
 typedef struct
 {
     const link_ops_t *ops; /**< Its functions. */

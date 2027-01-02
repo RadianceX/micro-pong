@@ -46,7 +46,9 @@ uint32_t board_id(void)
     return h;
 }
 
-/** @brief Print a reason and stop. */
+/**
+ * @brief Print a reason and stop.
+ */
 static void halt(const char *what)
 {
     (void)printf("FATAL: %s\r\n", what);
@@ -56,20 +58,26 @@ static void halt(const char *what)
     }
 }
 
-/** @brief FreeRTOS calls this when a task overran its stack. */
+/**
+ * @brief FreeRTOS calls this when a task overran its stack.
+ */
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
 {
     (void)task;
     halt(name);
 }
 
-/** @brief FreeRTOS calls this when the heap is exhausted. */
+/**
+ * @brief FreeRTOS calls this when the heap is exhausted.
+ */
 void vApplicationMallocFailedHook(void)
 {
     halt("out of heap");
 }
 
-/** @brief Switch between Bluetooth and the simulated players. */
+/**
+ * @brief Switch between Bluetooth and the simulated players.
+ */
 static void choose_radio(bool sim, uint32_t now)
 {
     if (sim == simulated)
@@ -87,7 +95,9 @@ static void choose_radio(bool sim, uint32_t now)
     (void)printf("RADIO %s\r\n", simulated ? "SIM" : "BT");
 }
 
-/** @brief Everything a test wants to know, on one line. */
+/**
+ * @brief Everything a test wants to know, on one line.
+ */
 static void print_status(uint32_t frame_us)
 {
     static const char *const screens[] = {"MENU", "DIFFICULTY", "PAIRING", "CONFIRM", "GAME"};
@@ -112,7 +122,9 @@ static void print_status(uint32_t frame_us)
     ble_link_print_status();
 }
 
-/** @brief Add the requests from the UART to the real input. */
+/**
+ * @brief Add the requests from the UART to the real input.
+ */
 static void merge_uart(const uart_request_t *req, input_t *in)
 {
     static ai_t pilot = {.rng = 1u, .aim = Q8(FIELD_W / 2), .speed = Q8(5), .max_error = Q8(34)};
@@ -130,7 +142,9 @@ static void merge_uart(const uart_request_t *req, input_t *in)
     }
 }
 
-/** @brief One frame every 16 ms: input, game, drawing, display. */
+/**
+ * @brief One frame every 16 ms: input, game, drawing, display.
+ */
 static void game_task(void *arg)
 {
     static uint8_t frame[FRAME_SIZE];
@@ -207,7 +221,9 @@ static void game_task(void *arg)
     }
 }
 
-/** @brief Bring the board up and start the scheduler. */
+/**
+ * @brief Bring the board up and start the scheduler.
+ */
 int main(void)
 {
     if (CY_RSLT_SUCCESS != cybsp_init())

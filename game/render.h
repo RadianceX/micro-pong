@@ -17,7 +17,9 @@
 #define SCREEN_H   (240)                                 /**< Frame height. */
 #define FRAME_SIZE ((size_t)SCREEN_W * (size_t)SCREEN_H) /**< Bytes. */
 
-/** @brief Palette index: what a frame consists of. */
+/**
+ * @brief Palette index: what a frame consists of.
+ */
 typedef enum
 {
     COL_BG,     /**< Background. */
@@ -33,7 +35,9 @@ typedef enum
     COL_COUNT   /**< Number of colors. */
 } color_t;
 
-/** @brief R, G, B for each color_t. */
+/**
+ * @brief R, G, B for each color_t.
+ */
 extern const uint8_t render_palette[COL_COUNT][3];
 
 /**

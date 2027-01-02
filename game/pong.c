@@ -12,13 +12,21 @@
 
 #include <string.h>
 
-/** @brief Ball centre to its edge. */
+/**
+ * @brief Ball centre to its edge.
+ */
 #define BALL_HALF Q8(BALL_SIZE / 2)
-/** @brief Ball centre y when it touches the bottom paddle. */
+/**
+ * @brief Ball centre y when it touches the bottom paddle.
+ */
 #define BOTTOM_PLANE (Q8(FIELD_H - PADDLE_INSET - PADDLE_H) - BALL_HALF)
-/** @brief Ball centre y when it touches the top paddle. */
+/**
+ * @brief Ball centre y when it touches the top paddle.
+ */
 #define TOP_PLANE (Q8(PADDLE_INSET + PADDLE_H) + BALL_HALF)
-/** @brief Paddle centre to ball centre at a graze. */
+/**
+ * @brief Paddle centre to ball centre at a graze.
+ */
 #define REACH (Q8(PADDLE_W / 2) + BALL_HALF)
 
 uint32_t rng_next(uint32_t *state)
@@ -31,19 +39,25 @@ uint32_t rng_next(uint32_t *state)
     return x;
 }
 
-/** @brief Limit a value to lo..hi. */
+/**
+ * @brief Limit a value to lo..hi.
+ */
 static int32_t clamp32(int32_t v, int32_t lo, int32_t hi)
 {
     return (v < lo) ? lo : ((v > hi) ? hi : v);
 }
 
-/** @brief Absolute value. */
+/**
+ * @brief Absolute value.
+ */
 static int32_t abs32(int32_t v)
 {
     return (v < 0) ? -v : v;
 }
 
-/** @brief Square root, rounded down; 0 for negative values. */
+/**
+ * @brief Square root, rounded down; 0 for negative values.
+ */
 static int32_t isqrt32(int32_t v)
 {
     const uint32_t square = (v > 0) ? (uint32_t)v : 0u;
@@ -59,7 +73,9 @@ static int32_t isqrt32(int32_t v)
     return (int32_t)r;
 }
 
-/** @brief Put the ball in the middle and wait for the serve. */
+/**
+ * @brief Put the ball in the middle and wait for the serve.
+ */
 static void place_ball(pong_t *p, uint8_t ticks)
 {
     p->ball_x = Q8(FIELD_W / 2);
@@ -97,7 +113,9 @@ int pong_winner(const pong_t *p)
     return (p->score[0] > p->score[1]) ? 0 : 1;
 }
 
-/** @brief Start the ball towards serve_to. */
+/**
+ * @brief Start the ball towards serve_to.
+ */
 static void serve(pong_t *p)
 {
     /* Sideways speed in +-1.5 px/tick, so a serve is never straight at a resting paddle twice. */
@@ -111,7 +129,9 @@ static void serve(pong_t *p)
     p->phase = PHASE_PLAY;
 }
 
-/** @brief Reflect the ball at the left and right wall. */
+/**
+ * @brief Reflect the ball at the left and right wall.
+ */
 static void bounce_walls(pong_t *p)
 {
     const int32_t lo = BALL_HALF;
@@ -132,7 +152,8 @@ static void bounce_walls(pong_t *p)
     }
 }
 
-/** @brief If the ball crossed this side's paddle plane during the tick, bounce it off the paddle.
+/**
+ * @brief If the ball crossed this side's paddle plane during the tick, bounce it off the paddle.
  */
 static void hit_paddle(pong_t *p, int side, int32_t old_x, int32_t old_y)
 {
@@ -165,7 +186,9 @@ static void hit_paddle(pong_t *p, int side, int32_t old_x, int32_t old_y)
     p->ball_x = cross_x;
 }
 
-/** @brief Count a point; the loser of the rally receives the next serve. */
+/**
+ * @brief Count a point; the loser of the rally receives the next serve.
+ */
 static void score_goal(pong_t *p, int scorer)
 {
     p->score[scorer]++;

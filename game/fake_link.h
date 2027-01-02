@@ -24,7 +24,9 @@
 /* Declared here because a node points back at its channel. */
 struct air;
 
-/** @brief One device on the channel. */
+/**
+ * @brief One device on the channel.
+ */
 typedef struct
 {
     struct air *air;        /**< The channel. */
@@ -43,7 +45,9 @@ typedef struct
     uint8_t count;                   /**< Waiting events. */
 } air_node_t;
 
-/** @brief A packet under way. */
+/**
+ * @brief A packet under way.
+ */
 typedef struct
 {
     bool used;                   /**< This slot is taken. */
@@ -54,7 +58,9 @@ typedef struct
     uint8_t data[PROTO_MAX_LEN]; /**< The packet. */
 } air_packet_t;
 
-/** @brief The channel. */
+/**
+ * @brief The channel.
+ */
 typedef struct air
 {
     uint32_t now;                      /**< Current time, ms. */

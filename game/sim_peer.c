@@ -64,7 +64,9 @@ void bot_play(const app_t *app, ai_t *ai, input_t *in)
     in->slider = app_slider_for(app, ai_step(ai, &app->pong, app->side));
 }
 
-/** @brief Row of the player in the bot's list, or -1. */
+/**
+ * @brief Row of the player in the bot's list, or -1.
+ */
 static int player_row(const bot_t *bot, const uint8_t player[6])
 {
     for (int i = 0; i < (int)bot->app.peer_count; i++)
@@ -77,7 +79,9 @@ static int player_row(const bot_t *bot, const uint8_t player[6])
     return -1;
 }
 
-/** @brief Pause once per match and resume, unless the player resumed first. */
+/**
+ * @brief Pause once per match and resume, unless the player resumed first.
+ */
 static void operate_pause(bot_t *bot, uint32_t now)
 {
     if (!time_reached(now, bot->event_at))
@@ -101,7 +105,9 @@ static void operate_pause(bot_t *bot, uint32_t now)
     }
 }
 
-/** @brief Interrupt the radio once per match with the friendly player, to show reconnecting. */
+/**
+ * @brief Interrupt the radio once per match with the friendly player, to show reconnecting.
+ */
 static void operate_dropout(sim_world_t *w, uint32_t now)
 {
     bot_t *bot = &w->bots[0];
@@ -123,7 +129,9 @@ static void operate_dropout(sim_world_t *w, uint32_t now)
     }
 }
 
-/** @brief Press this player's buttons and move its slider. */
+/**
+ * @brief Press this player's buttons and move its slider.
+ */
 static void operate(bot_t *bot, const uint8_t player[6], uint32_t now)
 {
     const app_t *app = &bot->app;

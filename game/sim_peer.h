@@ -19,7 +19,9 @@
 
 #define SIM_BOTS (4) /**< Simulated players. */
 
-/** @brief Characters of the simulated players. */
+/**
+ * @brief Characters of the simulated players.
+ */
 typedef enum
 {
     BOT_FRIENDLY,    /**< Says yes and plays. The radio drops out once per match. */
@@ -28,7 +30,9 @@ typedef enum
     BOT_OUT_OF_RANGE /**< Visible, but connections to it fail. */
 } bot_kind_t;
 
-/** @brief A simulated player. */
+/**
+ * @brief A simulated player.
+ */
 typedef struct
 {
     app_t app;            /**< Its game, the same as ours. */
@@ -41,7 +45,9 @@ typedef struct
     uint32_t event_at;    /**< When the next step is due. */
 } bot_t;
 
-/** @brief The radio channel and everybody on it. */
+/**
+ * @brief The radio channel and everybody on it.
+ */
 typedef struct
 {
     air_t air;            /**< The channel. */

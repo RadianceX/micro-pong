@@ -25,10 +25,14 @@
 #include "board.h"
 #include "render.h"
 
-/** @brief Requests since the last uart_poll(), and the levels. */
+/**
+ * @brief Requests since the last uart_poll(), and the levels.
+ */
 static uart_request_t state = {.radio = -1};
 
-/** @brief Carry out one command line; false if it is unknown. */
+/**
+ * @brief Carry out one command line; false if it is unknown.
+ */
 static bool execute(const char *cmd)
 {
     if (strcmp(cmd, "BTN0") == 0)
@@ -128,7 +132,9 @@ void uart_poll(uart_request_t *req)
     state.readback = false;
 }
 
-/** @brief Send bytes, however many the UART takes at a time. */
+/**
+ * @brief Send bytes, however many the UART takes at a time.
+ */
 static void write_all(const uint8_t *data, size_t length)
 {
     size_t sent = 0u;

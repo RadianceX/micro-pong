@@ -23,7 +23,9 @@ const uint8_t render_palette[COL_COUNT][3] = {
     [COL_THEM] = {248, 140, 72},
 };
 
-/** @brief Filled rectangle, clipped to the screen. */
+/**
+ * @brief Filled rectangle, clipped to the screen.
+ */
 static void fill(uint8_t *f, int x, int y, int w, int h, color_t c)
 {
     const int x0 = (x < 0) ? 0 : x;
@@ -37,7 +39,9 @@ static void fill(uint8_t *f, int x, int y, int w, int h, color_t c)
     }
 }
 
-/** @brief Outline, 2 pixels thick. */
+/**
+ * @brief Outline, 2 pixels thick.
+ */
 static void frame_box(uint8_t *f, int x, int y, int w, int h, color_t c)
 {
     fill(f, x, y, w, 2, c);
@@ -46,13 +50,17 @@ static void frame_box(uint8_t *f, int x, int y, int w, int h, color_t c)
     fill(f, x + w - 2, y, 2, h, c);
 }
 
-/** @brief Width of a text in pixels. */
+/**
+ * @brief Width of a text in pixels.
+ */
 static int text_width(const char *s, int scale)
 {
     return ((int)strlen(s) * 6 * scale) - scale;
 }
 
-/** @brief Text with its top left corner at x, y. */
+/**
+ * @brief Text with its top left corner at x, y.
+ */
 static void text(uint8_t *f, int x, int y, const char *s, int scale, color_t c)
 {
     int left = x;
@@ -84,13 +92,17 @@ static void text(uint8_t *f, int x, int y, const char *s, int scale, color_t c)
     }
 }
 
-/** @brief Text in the middle of the screen. */
+/**
+ * @brief Text in the middle of the screen.
+ */
 static void centered(uint8_t *f, int y, const char *s, int scale, color_t c)
 {
     text(f, (SCREEN_W - text_width(s, scale)) / 2, y, s, scale, c);
 }
 
-/** @brief The message to the player, if there is one. */
+/**
+ * @brief The message to the player, if there is one.
+ */
 static void draw_notice(const app_t *a, uint8_t *f, int y)
 {
     if (a->notice[0] != '\0')
@@ -100,7 +112,9 @@ static void draw_notice(const app_t *a, uint8_t *f, int y)
     }
 }
 
-/** @brief Rows to choose from, 36 px apart; the first text line is at y. */
+/**
+ * @brief Rows to choose from, 36 px apart; the first text line is at y.
+ */
 static void draw_rows(uint8_t *f, int y, const char *const items[], int count, int selected)
 {
     for (int i = 0; i < count; i++)
@@ -115,7 +129,9 @@ static void draw_rows(uint8_t *f, int y, const char *const items[], int count, i
     }
 }
 
-/** @brief Main menu. */
+/**
+ * @brief Main menu.
+ */
 static void draw_menu(const app_t *a, uint8_t *f)
 {
     static const char *const items[MENU_ITEMS] = {"SINGLE PLAYER", "CO-OP"};
@@ -132,7 +148,9 @@ static void draw_menu(const app_t *a, uint8_t *f)
     centered(f, 226, "SLIDER ENDS: UP/DOWN   BTN0: SELECT", 1, COL_GRAY);
 }
 
-/** @brief Strength of the computer player. */
+/**
+ * @brief Strength of the computer player.
+ */
 static void draw_difficulty(const app_t *a, uint8_t *f)
 {
     static const char *const items[AI_LEVELS] = {"EASY", "NORMAL", "HARD"};
@@ -142,7 +160,9 @@ static void draw_difficulty(const app_t *a, uint8_t *f)
     centered(f, 226, "BTN0: START   BTN1: BACK", 1, COL_GRAY);
 }
 
-/** @brief Four bars. */
+/**
+ * @brief Four bars.
+ */
 static void draw_signal(uint8_t *f, int x, int y, int rssi)
 {
     static const int8_t steps[4] = {-90, -78, -66, -54};
@@ -153,7 +173,9 @@ static void draw_signal(uint8_t *f, int x, int y, int rssi)
     }
 }
 
-/** @brief List of opponents. */
+/**
+ * @brief List of opponents.
+ */
 static void draw_pairing(const app_t *a, uint8_t *f)
 {
     char line[40];
@@ -198,7 +220,9 @@ static void draw_pairing(const app_t *a, uint8_t *f)
     centered(f, 226, "SLIDER: UP/DOWN   BTN0: INVITE   BTN1: BACK", 1, COL_GRAY);
 }
 
-/** @brief "Play together?" */
+/**
+ * @brief "Play together?"
+ */
 static void draw_confirm(const app_t *a, uint8_t *f)
 {
     char line[40];
@@ -245,14 +269,18 @@ static void draw_confirm(const app_t *a, uint8_t *f)
     centered(f, 226, "SLIDER: YES/NO   BTN0: OK   BTN1: CANCEL", 1, COL_GRAY);
 }
 
-/** @brief World to screen: the guest sees the field rotated by 180 degrees. */
+/**
+ * @brief World to screen: the guest sees the field rotated by 180 degrees.
+ */
 static int view(const app_t *a, int32_t q8, int size)
 {
     const int px = (int)(q8 / 256);
     return (a->side == 0u) ? px : (size - px);
 }
 
-/** @brief Pause menu on top of the match. */
+/**
+ * @brief Pause menu on top of the match.
+ */
 static void draw_pause(const app_t *a, uint8_t *f)
 {
     static const char *const options[2] = {"RESUME", "EXIT"};
@@ -279,7 +307,9 @@ static void draw_pause(const app_t *a, uint8_t *f)
     centered(f, 176, "BTN0: SELECT  BTN1: RESUME", 1, COL_GRAY);
 }
 
-/** @brief Match, final score, and what lies on top of them. */
+/**
+ * @brief Match, final score, and what lies on top of them.
+ */
 static void draw_match(const app_t *a, uint8_t *f)
 {
     const pong_t *p = &a->pong;

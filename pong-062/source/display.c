@@ -36,7 +36,9 @@ _Static_assert((CYHAL_GET_PORT(CYBSP_D7) == 0u) && (CYHAL_GET_PIN(CYBSP_D7) == 2
  */
 static uint8_t palette_bus_bits[COL_COUNT][6];
 
-/** @brief Reset and configure the ST7789V. */
+/**
+ * @brief Reset and configure the ST7789V.
+ */
 static void panel_init(void)
 {
     static uint8_t porch_settings[] = {0x0Cu, 0x0Cu, 0x00u, 0x33u, 0x33u};
@@ -81,7 +83,9 @@ static void panel_init(void)
     (void)cyhal_system_delay_ms(20u);
 }
 
-/** @brief Choose the rows the next pixels go to. */
+/**
+ * @brief Choose the rows the next pixels go to.
+ */
 static void set_window(uint16_t first_row, uint16_t last_row)
 {
     uint8_t columns[] = {0x00u, 0x00u, 0x01u, 0x3Fu};
@@ -93,7 +97,9 @@ static void set_window(uint16_t first_row, uint16_t last_row)
     mtb_st7789v_write_data_stream(rows, sizeof(rows));
 }
 
-/** @brief Split one bus byte into the data bits of its three ports. */
+/**
+ * @brief Split one bus byte into the data bits of its three ports.
+ */
 static void set_bus_bits(uint8_t bits[3], uint8_t byte)
 {
     bits[0] = (uint8_t)((byte & 0x07u) | ((byte & 0x18u) << 1u));
@@ -101,7 +107,9 @@ static void set_bus_bits(uint8_t bits[3], uint8_t byte)
     bits[2] = (uint8_t)((byte & 0xC0u) >> 6u);
 }
 
-/** @brief Send indexed pixels: three data writes and a WR strobe per byte. */
+/**
+ * @brief Send indexed pixels: three data writes and a WR strobe per byte.
+ */
 static void write_pixels(const uint8_t *pixels, size_t count)
 {
     const uint32_t port9_base = GPIO_PRT9->OUT & ~0x37u;
@@ -123,7 +131,9 @@ static void write_pixels(const uint8_t *pixels, size_t count)
     }
 }
 
-/** @brief FNV-1a over the row's words; tells which rows need sending. */
+/**
+ * @brief FNV-1a over the row's words; tells which rows need sending.
+ */
 static uint32_t hash_row(const uint8_t *row)
 {
     uint32_t h = 2166136261u;

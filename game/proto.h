@@ -21,7 +21,9 @@
 #define PROTO_MAX_LEN  (20u) /**< Longest packet, bytes. */
 #define PROTO_NAME_LEN (13u) /**< Including the terminating NUL. */
 
-/** @brief First byte of a packet. */
+/**
+ * @brief First byte of a packet.
+ */
 typedef enum
 {
     PKT_LOBBY = 1, /**< Answer to "play together?" and the sender's name. */
@@ -30,7 +32,9 @@ typedef enum
     PKT_BYE = 4    /**< The sender left the match. */
 } pkt_type_t;
 
-/** @brief Answer to "play together?" */
+/**
+ * @brief Answer to "play together?"
+ */
 typedef enum
 {
     ANSWER_NONE, /**< Still thinking. */
@@ -38,7 +42,9 @@ typedef enum
     ANSWER_NO    /**< Refused. */
 } answer_t;
 
-/** @brief A decoded packet. The comments tell which packets carry a field. */
+/**
+ * @brief A decoded packet. The comments tell which packets carry a field.
+ */
 typedef struct
 {
     pkt_type_t type;           /**< Kind of packet. */

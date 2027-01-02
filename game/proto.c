@@ -17,7 +17,9 @@
 #define LEN_STATE     (18u) /**< PKT_STATE. */
 #define LEN_INPUT     (6u)  /**< PKT_INPUT. */
 
-/** @brief Store the low 16 bits, little endian. */
+/**
+ * @brief Store the low 16 bits, little endian.
+ */
 static void put16(uint8_t *out, int32_t v)
 {
     const uint16_t u = (uint16_t)v;
@@ -25,7 +27,9 @@ static void put16(uint8_t *out, int32_t v)
     out[1] = (uint8_t)(u >> 8);
 }
 
-/** @brief Load a signed 16-bit number. */
+/**
+ * @brief Load a signed 16-bit number.
+ */
 static int32_t get16(const uint8_t *in)
 {
     return (int16_t)(uint16_t)(in[0] | ((uint16_t)in[1] << 8));
@@ -75,13 +79,17 @@ size_t proto_encode(const packet_t *pkt, uint8_t *out)
     return len;
 }
 
-/** @brief Whether lo <= v <= hi. */
+/**
+ * @brief Whether lo <= v <= hi.
+ */
 static bool in_range(int32_t v, int32_t lo, int32_t hi)
 {
     return (v >= lo) && (v <= hi);
 }
 
-/** @brief Decode PKT_STATE; false if a value is impossible. */
+/**
+ * @brief Decode PKT_STATE; false if a value is impossible.
+ */
 static bool decode_state(const uint8_t *in, pong_t *s)
 {
     static const pong_phase_t phases[] = {PHASE_SERVE, PHASE_PLAY, PHASE_OVER};

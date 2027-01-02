@@ -19,13 +19,17 @@
 #define DIAL_TIME_MS    (150u)            /**< Until a connection is made. */
 #define PEER_EVENT_ROOM (AIR_EVENTS / 2u) /**< Advertisements never crowd out packets. */
 
-/** @brief Random number below a limit; 0 if the limit is 0. */
+/**
+ * @brief Random number below a limit; 0 if the limit is 0.
+ */
 static uint32_t air_random(air_t *air, uint32_t below)
 {
     return (below == 0u) ? 0u : (rng_next(&air->rng) % below);
 }
 
-/** @brief Queue an event for a device. */
+/**
+ * @brief Queue an event for a device.
+ */
 static void push(air_node_t *node, const link_event_t *ev)
 {
     if (node->count == AIR_EVENTS)
@@ -37,7 +41,9 @@ static void push(air_node_t *node, const link_event_t *ev)
     node->count++;
 }
 
-/** @brief End a connection. The other side always learns of it, this one if wanted. */
+/**
+ * @brief End a connection. The other side always learns of it, this one if wanted.
+ */
 static void hang_up(air_t *air, int8_t index, bool tell_self)
 {
     air_node_t *node = &air->nodes[index];
@@ -64,26 +70,34 @@ static void hang_up(air_t *air, int8_t index, bool tell_self)
 
 /* ---- Link contract ---------------------------------------------------------------------- */
 
-/** @brief link_ops_t.status */
+/**
+ * @brief link_ops_t.status
+ */
 static link_status_t fake_status(void *ctx)
 {
     (void)ctx;
     return LINK_READY;
 }
 
-/** @brief link_ops_t.self */
+/**
+ * @brief link_ops_t.self
+ */
 static void fake_self(void *ctx, link_peer_t *out)
 {
     *out = ((air_node_t *)ctx)->self;
 }
 
-/** @brief link_ops_t.discover */
+/**
+ * @brief link_ops_t.discover
+ */
 static void fake_discover(void *ctx, bool on)
 {
     ((air_node_t *)ctx)->discovering = on;
 }
 
-/** @brief link_ops_t.connect */
+/**
+ * @brief link_ops_t.connect
+ */
 static void fake_connect(void *ctx, const uint8_t addr[6], uint32_t timeout_ms)
 {
     air_node_t *node = ctx;
@@ -106,7 +120,9 @@ static void fake_connect(void *ctx, const uint8_t addr[6], uint32_t timeout_ms)
     }
 }
 
-/** @brief link_ops_t.disconnect */
+/**
+ * @brief link_ops_t.disconnect
+ */
 static void fake_disconnect(void *ctx)
 {
     air_node_t *node = ctx;
@@ -114,7 +130,9 @@ static void fake_disconnect(void *ctx)
     hang_up(node->air, node->index, false);
 }
 
-/** @brief link_ops_t.send */
+/**
+ * @brief link_ops_t.send
+ */
 static bool fake_send(void *ctx, const uint8_t *data, size_t len)
 {
     air_node_t *node = ctx;
@@ -146,7 +164,9 @@ static bool fake_send(void *ctx, const uint8_t *data, size_t len)
     return false; /* congested */
 }
 
-/** @brief link_ops_t.poll */
+/**
+ * @brief link_ops_t.poll
+ */
 static bool fake_poll(void *ctx, link_event_t *ev)
 {
     air_node_t *node = ctx;
@@ -200,7 +220,9 @@ link_t air_add(air_t *air, uint8_t id, const char *name, int8_t signal)
     return (link_t){.ops = &ops, .ctx = node};
 }
 
-/** @brief Let everybody who listens hear this device. */
+/**
+ * @brief Let everybody who listens hear this device.
+ */
 static void advertise(air_t *air, uint8_t from)
 {
     air_node_t *node = &air->nodes[from];
@@ -221,7 +243,9 @@ static void advertise(air_t *air, uint8_t from)
     }
 }
 
-/** @brief Make a requested connection, or let it fail. */
+/**
+ * @brief Make a requested connection, or let it fail.
+ */
 static void dial(air_t *air, uint8_t from)
 {
     air_node_t *node = &air->nodes[from];

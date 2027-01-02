@@ -18,7 +18,9 @@
 #define FONT_COLUMNS (5)     /**< Glyph width, pixels. */
 #define FONT_ROWS    (7)     /**< Glyph height. */
 
-/** @brief Five columns per glyph, bit 0 is the top row. */
+/**
+ * @brief Five columns per glyph, bit 0 is the top row.
+ */
 extern const uint8_t font_5x7[FONT_GLYPHS][FONT_COLUMNS];
 
 #endif

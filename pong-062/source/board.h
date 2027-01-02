@@ -58,7 +58,9 @@ uint32_t input_scans(void);
 bool input_sw2_pressed(void);
 
 /* debug_uart.c */
-/** @brief What was requested over the debug UART. */
+/**
+ * @brief What was requested over the debug UART.
+ */
 typedef struct
 {
     bool btn0;       /**< BTN0, for one frame. */
@@ -82,7 +84,9 @@ void uart_poll(uart_request_t *req);
  * @param frame FRAME_SIZE bytes of color_t.
  */
 void uart_dump_frame(const uint8_t *frame);
-/** @brief Send the display's own memory as binary with a text header. Blocks. */
+/**
+ * @brief Send the display's own memory as binary with a text header. Blocks.
+ */
 void uart_dump_panel(void);
 
 /* ble_link.c */
@@ -91,7 +95,9 @@ void uart_dump_panel(void);
  * @return The radio.
  */
 link_t ble_link_init(void);
-/** @brief Print what the Bluetooth callbacks recorded. They must not print themselves. */
+/**
+ * @brief Print what the Bluetooth callbacks recorded. They must not print themselves.
+ */
 void ble_link_print_status(void);
 
 /**

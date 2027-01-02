@@ -39,7 +39,9 @@ void ai_init_level(ai_t *ai, uint32_t seed, ai_level_t level)
     }
 }
 
-/** @brief Ball x when it reaches the paddle of @p side, folding in wall bounces. */
+/**
+ * @brief Ball x when it reaches the paddle of @p side, folding in wall bounces.
+ */
 static int32_t landing_x(const pong_t *p, int side)
 {
     const int32_t plane = (side == 0) ? Q8(FIELD_H - PADDLE_INSET - PADDLE_H - (BALL_SIZE / 2))

@@ -13,7 +13,9 @@
 
 #include "pong.h"
 
-/** @brief How strong the opponent of a single player is. */
+/**
+ * @brief How strong the opponent of a single player is.
+ */
 typedef enum
 {
     AI_EASY,   /**< Misses about one ball in six. */
@@ -23,7 +25,9 @@ typedef enum
 
 #define AI_LEVELS (3) /**< Values of ai_level_t. */
 
-/** @brief State of a computer player. */
+/**
+ * @brief State of a computer player.
+ */
 typedef struct
 {
     uint32_t rng;      /**< State of rng_next(). */

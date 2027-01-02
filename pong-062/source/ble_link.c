@@ -46,13 +46,17 @@
 #define NO_CONN          (0u)                   /**< ble_t.conn_id without a link. */
 
 /* 8f1d0001-6d69-6372-6f50-6f6e67000001 (service) and ...0002 (characteristic), little endian. */
-/** @brief The part both UUIDs share. */
+/**
+ * @brief The part both UUIDs share.
+ */
 #define UUID_TAIL \
     0x00u, 0x67u, 0x6Eu, 0x6Fu, 0x50u, 0x6Fu, 0x72u, 0x63u, 0x69u, 0x6Du, 0x01u, 0x00u, 0x1Du, 0x8Fu
 #define UUID_SERVICE 0x01u, 0x00u, UUID_TAIL /**< The game's GATT service. */
 #define UUID_PACKET  0x02u, 0x00u, UUID_TAIL /**< Its characteristic: packets. */
 
-/** @brief Attribute handles of our GATT server. */
+/**
+ * @brief Attribute handles of our GATT server.
+ */
 enum
 {
     HDL_GAP = 0x0001,        /**< GAP service. */
@@ -65,7 +69,9 @@ enum
     HDL_PACKET_CCCD = 0x0013 /**< Notification switch. */
 };
 
-/** @brief Everything about the radio. */
+/**
+ * @brief Everything about the radio.
+ */
 typedef struct
 {
     volatile link_status_t status; /**< State of the radio. */
@@ -121,10 +127,14 @@ typedef struct
 } ble_t;
 
 static ble_t ble; /**< The one radio. */
-/** @brief Marks buffers from the heap in the stack's "application context". */
+/**
+ * @brief Marks buffers from the heap in the stack's "application context".
+ */
 static uint8_t heap_buffer;
 
-/** @brief Hand an event to the game task. */
+/**
+ * @brief Hand an event to the game task.
+ */
 static void queue_event(const link_event_t *ev)
 {
     if (xQueueSend(ble.events, ev, 0) != pdTRUE)
@@ -133,13 +143,17 @@ static void queue_event(const link_event_t *ev)
     }
 }
 
-/** @brief Current time; one tick is 1 ms. */
+/**
+ * @brief Current time; one tick is 1 ms.
+ */
 static uint32_t now_ms(void)
 {
     return xTaskGetTickCount();
 }
 
-/** @brief Whether a moment has come. */
+/**
+ * @brief Whether a moment has come.
+ */
 static bool reached(uint32_t when)
 {
     return time_reached(now_ms(), when);
@@ -147,7 +161,9 @@ static bool reached(uint32_t when)
 
 /* ---- Discovery -------------------------------------------------------------------------- */
 
-/** @brief Note the address type of a device, needed to dial it. */
+/**
+ * @brief Note the address type of a device, needed to dial it.
+ */
 static void remember_type(const uint8_t *addr, uint8_t type)
 {
     for (size_t i = 0u; i < APP_MAX_PEERS; i++)
@@ -163,7 +179,9 @@ static void remember_type(const uint8_t *addr, uint8_t type)
     ble.seen_next = (uint8_t)((ble.seen_next + 1u) % APP_MAX_PEERS);
 }
 
-/** @brief An advertisement was received. */
+/**
+ * @brief An advertisement was received.
+ */
 static void on_scan_result(wiced_bt_ble_scan_results_t *result, uint8_t *adv)
 {
     static const uint8_t magic[] = {0xFFu, 0xFFu, 'u', 'P', 'N', 'G'};
@@ -210,7 +228,9 @@ static void on_scan_result(wiced_bt_ble_scan_results_t *result, uint8_t *adv)
     }
 }
 
-/** @brief Turn advertising and scanning on or off. */
+/**
+ * @brief Turn advertising and scanning on or off.
+ */
 static void radio(bool on)
 {
     if (on == ble.radio_on)
@@ -241,7 +261,9 @@ static void radio(bool on)
 
 /* ---- Connection ------------------------------------------------------------------------- */
 
-/** @brief Close the physical link, once. */
+/**
+ * @brief Close the physical link, once.
+ */
 static void end_link(void)
 {
     uint16_t conn = NO_CONN;
@@ -258,7 +280,9 @@ static void end_link(void)
     }
 }
 
-/** @brief Both directions work now: tell the game. */
+/**
+ * @brief Both directions work now: tell the game.
+ */
 static void link_usable(void)
 {
     link_event_t ev = {.type = LINK_EV_CONNECTED, .initiator = ble.central};
@@ -278,7 +302,9 @@ static void link_usable(void)
     }
 }
 
-/** @brief The physical link stands. The dialing side looks for the service. */
+/**
+ * @brief The physical link stands. The dialing side looks for the service.
+ */
 static void on_link_up(const wiced_bt_gatt_connection_status_t *s)
 {
     const bool central = (s->link_role == HCI_ROLE_CENTRAL);
@@ -327,7 +353,9 @@ static void on_link_up(const wiced_bt_gatt_connection_status_t *s)
     }
 }
 
-/** @brief The physical link is gone. */
+/**
+ * @brief The physical link is gone.
+ */
 static void on_link_down(const wiced_bt_gatt_connection_status_t *s)
 {
     link_event_t ev = {.type = LINK_EV_DISCONNECTED};
@@ -363,7 +391,9 @@ static void on_link_down(const wiced_bt_gatt_connection_status_t *s)
 
 /* ---- GATT client (we dialed) ------------------------------------------------------------ */
 
-/** @brief The other side's service, characteristic or descriptor. */
+/**
+ * @brief The other side's service, characteristic or descriptor.
+ */
 static void on_discovery_result(wiced_bt_gatt_discovery_result_t *r)
 {
     const uint8_t packet_uuid[] = {UUID_PACKET};
@@ -396,7 +426,9 @@ static void on_discovery_result(wiced_bt_gatt_discovery_result_t *r)
     }
 }
 
-/** @brief Start the next step: service, characteristic, descriptor, enable notifications. */
+/**
+ * @brief Start the next step: service, characteristic, descriptor, enable notifications.
+ */
 static void on_discovery_complete(const wiced_bt_gatt_discovery_complete_t *c)
 {
     static uint8_t enable_notifications[2] = {1u, 0u};
@@ -434,7 +466,9 @@ static void on_discovery_complete(const wiced_bt_gatt_discovery_complete_t *c)
     }
 }
 
-/** @brief A packet from either direction. */
+/**
+ * @brief A packet from either direction.
+ */
 static void receive(const uint8_t *data, size_t len)
 {
     if ((len > 0u) && (len <= PROTO_MAX_LEN))
@@ -446,7 +480,9 @@ static void receive(const uint8_t *data, size_t len)
     }
 }
 
-/** @brief A notification arrived or our write was confirmed. */
+/**
+ * @brief A notification arrived or our write was confirmed.
+ */
 static void on_operation_complete(const wiced_bt_gatt_operation_complete_t *op)
 {
     if (op->op == GATTC_OPTYPE_NOTIFICATION)
@@ -476,7 +512,9 @@ static void on_operation_complete(const wiced_bt_gatt_operation_complete_t *op)
 
 /* ---- GATT server (they dialed) ---------------------------------------------------------- */
 
-/** @brief Value of a readable attribute, or NULL. */
+/**
+ * @brief Value of a readable attribute, or NULL.
+ */
 static uint8_t *readable(uint16_t handle, uint16_t *len)
 {
     if (handle == HDL_NAME_VAL)
@@ -492,7 +530,9 @@ static uint8_t *readable(uint16_t handle, uint16_t *len)
     return NULL;
 }
 
-/** @brief The other side wrote an attribute. */
+/**
+ * @brief The other side wrote an attribute.
+ */
 static wiced_bt_gatt_status_t on_write(const wiced_bt_gatt_write_req_t *w)
 {
     if (w->handle == HDL_PACKET_VAL)
@@ -512,7 +552,9 @@ static wiced_bt_gatt_status_t on_write(const wiced_bt_gatt_write_req_t *w)
     return WICED_BT_GATT_INVALID_HANDLE;
 }
 
-/** @brief Answer a search for attributes by type. */
+/**
+ * @brief Answer a search for attributes by type.
+ */
 static wiced_bt_gatt_status_t read_by_type(const wiced_bt_gatt_attribute_request_t *req,
                                            uint16_t *error_handle)
 {
@@ -544,7 +586,9 @@ static wiced_bt_gatt_status_t read_by_type(const wiced_bt_gatt_attribute_request
     return status;
 }
 
-/** @brief A GATT request to our server. */
+/**
+ * @brief A GATT request to our server.
+ */
 static wiced_bt_gatt_status_t on_request(wiced_bt_gatt_attribute_request_t *req)
 {
     wiced_bt_gatt_status_t status = WICED_BT_GATT_SUCCESS;
@@ -616,7 +660,9 @@ static wiced_bt_gatt_status_t on_request(wiced_bt_gatt_attribute_request_t *req)
 
 /* ---- Stack callbacks -------------------------------------------------------------------- */
 
-/** @brief The stack no longer needs a buffer. */
+/**
+ * @brief The stack no longer needs a buffer.
+ */
 static void on_buffer_sent(const wiced_bt_gatt_buffer_transmitted_t *b)
 {
     if (b->p_app_ctxt == &heap_buffer)
@@ -633,7 +679,9 @@ static void on_buffer_sent(const wiced_bt_gatt_buffer_transmitted_t *b)
     }
 }
 
-/** @brief All GATT events. */
+/**
+ * @brief All GATT events.
+ */
 static wiced_bt_gatt_status_t on_gatt(wiced_bt_gatt_evt_t event, wiced_bt_gatt_event_data_t *data)
 {
     wiced_bt_gatt_status_t status = WICED_BT_GATT_SUCCESS;
@@ -681,7 +729,9 @@ static wiced_bt_gatt_status_t on_gatt(wiced_bt_gatt_evt_t event, wiced_bt_gatt_e
     return status;
 }
 
-/** @brief The stack runs: set address, advertisement and GATT database. */
+/**
+ * @brief The stack runs: set address, advertisement and GATT database.
+ */
 static void on_enabled(void)
 {
     static const uint8_t gatt_db[] = {
@@ -722,7 +772,9 @@ static void on_enabled(void)
     ble.status = ok ? LINK_READY : LINK_FAILED;
 }
 
-/** @brief Stack events. */
+/**
+ * @brief Stack events.
+ */
 static wiced_result_t on_management(wiced_bt_management_evt_t event,
                                     wiced_bt_management_evt_data_t *data)
 {
@@ -754,7 +806,9 @@ static wiced_result_t on_management(wiced_bt_management_evt_t event,
 
 /* ---- Link contract (game task) ---------------------------------------------------------- */
 
-/** @brief link_ops_t.status */
+/**
+ * @brief link_ops_t.status
+ */
 static link_status_t ble_status(void *ctx)
 {
     (void)ctx;
@@ -765,21 +819,27 @@ static link_status_t ble_status(void *ctx)
     return ble.status;
 }
 
-/** @brief link_ops_t.self */
+/**
+ * @brief link_ops_t.self
+ */
 static void ble_self(void *ctx, link_peer_t *out)
 {
     (void)ctx;
     *out = ble.self;
 }
 
-/** @brief link_ops_t.discover */
+/**
+ * @brief link_ops_t.discover
+ */
 static void ble_discover(void *ctx, bool on)
 {
     (void)ctx;
     ble.want_discover = on; /* carried out by ble_poll() */
 }
 
-/** @brief link_ops_t.connect */
+/**
+ * @brief link_ops_t.connect
+ */
 static void ble_connect(void *ctx, const uint8_t addr[6], uint32_t timeout_ms)
 {
     (void)ctx;
@@ -815,7 +875,9 @@ static void ble_connect(void *ctx, const uint8_t addr[6], uint32_t timeout_ms)
     }
 }
 
-/** @brief Stop dialing. */
+/**
+ * @brief Stop dialing.
+ */
 static void cancel_dial(void)
 {
     wiced_bt_device_address_t target;
@@ -831,7 +893,9 @@ static void cancel_dial(void)
     }
 }
 
-/** @brief link_ops_t.disconnect */
+/**
+ * @brief link_ops_t.disconnect
+ */
 static void ble_disconnect(void *ctx)
 {
     (void)ctx;
@@ -843,7 +907,9 @@ static void ble_disconnect(void *ctx)
     end_link();
 }
 
-/** @brief link_ops_t.send */
+/**
+ * @brief link_ops_t.send
+ */
 static bool ble_send(void *ctx, const uint8_t *data, size_t len)
 {
     (void)ctx;
@@ -893,7 +959,9 @@ static bool ble_send(void *ctx, const uint8_t *data, size_t len)
     return false; /* all in flight: the caller's next packet supersedes this one */
 }
 
-/** @brief link_ops_t.poll */
+/**
+ * @brief link_ops_t.poll
+ */
 static bool ble_poll(void *ctx, link_event_t *ev)
 {
     (void)ctx;
@@ -924,7 +992,9 @@ static bool ble_poll(void *ctx, link_event_t *ev)
     return true;
 }
 
-/** @brief What the stack is started with. */
+/**
+ * @brief What the stack is started with.
+ */
 static const wiced_bt_cfg_settings_t *stack_settings(void)
 {
     /* Intervals: 0.625 ms slots for the radio, 1.25 ms units for the connection. Scanning takes

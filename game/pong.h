@@ -17,7 +17,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** @brief Pixels to 24.8 fixed point. */
+/**
+ * @brief Pixels to 24.8 fixed point.
+ */
 #define Q8(px) ((px) * INT32_C(256))
 
 #define FIELD_W       (320) /**< Field width, pixels. */
@@ -36,7 +38,9 @@
 #define PADDLE_MIN_X  (PADDLE_W / 2)             /**< Leftmost paddle centre. */
 #define PADDLE_MAX_X  (FIELD_W - (PADDLE_W / 2)) /**< Rightmost paddle centre. */
 
-/** @brief Stage of a match. */
+/**
+ * @brief Stage of a match.
+ */
 typedef enum
 {
     PHASE_SERVE, /**< The ball waits in the middle. */
@@ -44,7 +48,9 @@ typedef enum
     PHASE_OVER   /**< Somebody has WIN_SCORE points. */
 } pong_phase_t;
 
-/** @brief A match. */
+/**
+ * @brief A match.
+ */
 typedef struct
 {
     int32_t ball_x;     /**< Ball centre, Q8 pixels. */

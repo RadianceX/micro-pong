@@ -102,7 +102,9 @@ void peer_init(const uint8_t addr[6], const char *name, int invite, int accept, 
     app_init(&app, (link_t){&ops, NULL}, now, now);
 }
 
-/** @brief type: link_event_type_t. addr is used by PEER and CONNECTED, data by PACKET. */
+/**
+ * @brief type: link_event_type_t. addr is used by PEER and CONNECTED, data by PACKET.
+ */
 void peer_event(int type, const uint8_t addr[6], const char *name, int rssi, int initiator,
                 const uint8_t *data, int len)
 {
